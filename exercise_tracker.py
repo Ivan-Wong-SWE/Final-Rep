@@ -25,8 +25,6 @@ options = mp.tasks.vision.PoseLandmarkerOptions(
 
 detector = vision.PoseLandmarker.create_from_options(options)
 
-mp_pose = mp.solutions.pose
-
 cap = cv2.VideoCapture(0)
 cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
 cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
@@ -37,8 +35,47 @@ current_fps = cap.get(cv2.CAP_PROP_FPS)
 print(f"Current FPS={current_fps}")
 print("Tracker Active. Press 'q' to quit.")
 
-
 prev_time = 0
+
+connection_dictionary = frozenset([
+    # Head connections
+    (0, 2),
+    (0, 5),
+    (2, 7),
+    (5, 8),
+
+    # Torso connections 
+    (11, 12),
+    (11, 23),
+    (23, 24),
+    (12, 24),
+
+    # Arm connections
+    (11, 13),
+    (13, 15),
+    (15, 21),
+    (15, 19),
+    (15, 17),
+    (17, 19),
+    (12, 14),
+    (14, 16),
+    (16, 22),
+    (16, 18),
+    (18, 20),
+
+    # Leg connections
+    (23, 25),
+    (25, 27),
+    (27, 29),
+    (29, 31),
+    (27, 31),
+    (24, 26),
+    (26, 28),
+    (28, 30),
+    (30, 32),
+    (28, 32)
+])
+
 
 while cap.isOpened():
     ret, frame = cap.read()
@@ -65,7 +102,24 @@ while cap.isOpened():
                 h, w, _ = frame.shape
 
                 # Places circle in each frame from the pose landmarks ((int(lm.x * w) is the pixel equivalent to x coord)
-                cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 2, (255, 0, 0), -1)
+                cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 5, (0, 0, 255), -1)
+            
+            # Connect landmark line
+            for curr in connection_dictionary:
+                h, w, _ = frame.shape
+                lm1 = curr[0]
+                lm2 = curr[1]
+
+                element_1 = landmarks[lm1]
+                element_2 = landmarks[lm2]
+
+
+                # cv2.line(image, start_point, end_point, color, thickness)
+                cv2.line(frame, ((int(element_1.x * w), int(element_1.y * h))), ((int(element_2.x * w), int(element_2.y * h))),(0,0,0), 3)
+                
+
+                    
+
 
     cv2.putText(frame, f"FPS={int(fps)}", (20, 50), 
                 cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
