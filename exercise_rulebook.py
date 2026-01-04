@@ -1,13 +1,53 @@
 # Strategy Pattern ???
 from enum import Enum
+from dataclasses import dataclass
+from abc import ABC, abstractmethod
 
 class MovementPhase(Enum):
     IDLE = 0
-    ECCENTRIC = 1
-    CONCENTRIC = 2
-    TRANSITION = 3
-    VALID = 4
-    INVALID = 5
+    MOVING = 1
+    PAUSED = 2
+
+class MuscleContractoin(Enum):
+    ECCENTRIC = 0
+    CONCENTRIC = 1
+    ISOMETRIC = 2 # For later expansion
+
+@dataclass
+class RepData:
+    # Data for each repetiton
+    ROM: int
+    concentric_duration: float
+    eccentric_duration: float
+    pause_duration: float
+    valid: bool
+
+# Possible restructure later if I want to train a dataset like https://www.kaggle.com/datasets/mrigaankjaswal/exercise-detection-dataset
+@dataclass
+class JointAngles:
+    shoulder: float | None = None
+    elbow: float | None = None
+    hip: float | None = None
+    knee: float | None = None
+
+class ExerciseStrategy(ABC):
+    name: str
+    min_rom_deg: int
+    concentric_start: bool
+    min_movement_threshold_deg: 3
+    min_head_vertical_delta: 5.0 # Calisthenics movements only
+
+    # abstractmethod is only required when there is no default implementation (interface)
+    @abstractmethod
+    def get_primary_joint(self, joint_angles: JointAngles) -> int:
+        pass
+
+    @abstractmethod
+    def validate_start_end_position(self, joint_angles: JointAngles, head_vertical_delta: float):
+        pass
+
+    # def muscle_action(self, joint_angles: JointAngles, head_vertical_delta: float): 
+
 
 # This literally does nothing right now, just a place holder 
 def check_angle(joint_angles, required_angle):
@@ -30,8 +70,11 @@ class movement_direction:
     def reset(self):
         self.phase = MovementPhase.IDLE
 
+    # Temporarily only squat
     # Replace head tolerance with starting position (all data)
     def update_movement(self, joint_angles, vertical_head_delta, calisthenics = True, head_tolerance = 5):
+        # Calculate delta for each required joints
+
         if calisthenics:
             print("Tracking head movement for movement initiation")
 
@@ -43,6 +86,10 @@ class movement_direction:
         
         # Update from concentric or eccentric to middle or invalid if partial ROM
         if self.phase == MovementPhase.CONCENTRIC and check_angle(joint_angles, self.transition_angle):
+            # If delta increases instead of decreases make rep invalid
+            self.phase = MovementPhase.TRANSITION
+        elif self.phase == MovementPhase.ECCENTRIC and check_angle(joint_angles, self.transition_angle):
+            # If delta decreases instead of decreases
             self.phase = MovementPhase.TRANSITION
         # Implement invalid rep 
 
