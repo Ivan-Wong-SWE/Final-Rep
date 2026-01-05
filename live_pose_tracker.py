@@ -3,6 +3,9 @@ import mediapipe as mp
 import time
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
+from collections import deque
+# from abc import ABC
+import math
 
 connection_dictionary = frozenset([
         # Head connections
@@ -26,6 +29,7 @@ connection_dictionary = frozenset([
         (17, 19),
         (12, 14),
         (14, 16),
+        (16, 20),
         (16, 22),
         (16, 18),
         (18, 20),
@@ -42,6 +46,17 @@ connection_dictionary = frozenset([
         (30, 32),
         (28, 32)
     ])
+
+class DisplayData:
+    def __init__(self, information_hz):
+        self.information_hz = information_hz
+        self.values = deque(maxlen=information_hz)
+
+    def update(self, value):
+        self.values.append(value)
+        
+        return sum(self.values) / len(self.values)
+
 
 class PoseTracker:
     def __init__(self):
@@ -84,33 +99,58 @@ class PoseTracker:
             # Places circle in each frame from the pose landmarks ((int(lm.x * w) is the pixel equivalent to x coord)
             cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 5, (0, 0, 255), -1)
             
-            # Connect landmark line
-            for curr in connection_dictionary:
-                h, w, _ = frame.shape
-                lm1 = curr[0]
-                lm2 = curr[1]
+        # Connect landmark line
+        for curr in connection_dictionary:
+            h, w, _ = frame.shape
+            lm1 = curr[0]
+            lm2 = curr[1]
 
-                element_1 = landmarks[lm1]
-                element_2 = landmarks[lm2]
+            element_1 = landmarks[lm1]
+            element_2 = landmarks[lm2]
 
 
-                # cv2.line(image, start_point, end_point, color, thickness)
-                cv2.line(frame, ((int(element_1.x * w), int(element_1.y * h))), ((int(element_2.x * w), int(element_2.y * h))),(0,0,0), 3)
-               
+            # cv2.line(image, start_point, end_point, color, thickness)
+            cv2.line(frame, ((int(element_1.x * w), int(element_1.y * h))), ((int(element_2.x * w), int(element_2.y * h))),(0,0,0), 3)
+
+    def calculate_angle(self, a, b, c):
+        # Get the vectors then find the angle of these vectors
+        angle_1 = math.atan2(a.y - b.y, a.x - b.x)
+        angle_2 = math.atan2(c.y - b.y, c.x - b.x)
+
+        angle = math.degrees(angle_2 - angle_1)
+
+        # Make the angle positive and less than 180 degrees
+        angle = abs(angle)
+        if angle > 180:
+            angle = 360 - angle
+        
+        return angle
+
+
+             
 def main():
     pose_tracker = PoseTracker()
     
     cap = cv2.VideoCapture(0)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-    success = cap.set(cv2.CAP_PROP_FPS, 30)
+    cap.set(cv2.CAP_PROP_FPS, 30)
+
+    # Information display refresh rate (fps and angles)
+    prev_time = 0
+    refresh_rate = 10
+
+    display_angles = {
+        "left elbow": DisplayData(refresh_rate),
+        "right elbow": DisplayData(refresh_rate),
+        "left knee": DisplayData(refresh_rate),
+        "right knee": DisplayData(refresh_rate)
+    }
 
     # Verify current FPS
-    current_fps = cap.get(cv2.CAP_PROP_FPS)
-    print(f"Current FPS={current_fps}")
+    current_fps = DisplayData(refresh_rate)
+    print(f"Current FPS={cap.get(cv2.CAP_PROP_FPS)}")
     print("Tracker Active. Press 'q' to quit.")
-
-    prev_time = 0
 
     while cap.isOpened():
         ret, frame = cap.read()
@@ -118,22 +158,38 @@ def main():
             break
 
         current_time = time.time()
-        fps = 1 / (current_time - prev_time)
+        fps = current_fps.update(1 / (current_time - prev_time))
+        # fps = 1 / (current_time - prev_time)
         prev_time = current_time
 
+        # Process flipped frame
+        frame = cv2.flip(frame, 1)
         result = pose_tracker.process_frame(frame)
+
+        y_offset = 50
 
         if result.pose_landmarks:
             for landmarks in result.pose_landmarks:
                 pose_tracker.draw_landmarks(frame, landmarks)
-                    
-        # cv2.putText(frame, f"FPS={int(fps)}", (20, 50), 
-        #             cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
+            
+            # One and only person
+            landmarks = result.pose_landmarks[0]
+            left_elbow = pose_tracker.calculate_angle(landmarks[12], landmarks[14], landmarks[16])
+            right_elbow = pose_tracker.calculate_angle(landmarks[11], landmarks[13], landmarks[15])
 
-        flipped_frame = cv2.flip(frame, 1)
+            update_left_elbow = display_angles["left elbow"].update(left_elbow)
+            update_right_elbow = display_angles["right elbow"].update(right_elbow)
+            
+            cv2.putText(frame, f"Left Elbow Angle {update_left_elbow:.2f}", (20, y_offset), 
+                    cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
+            cv2.putText(frame, f"Right Elbow Angle {update_right_elbow:.2f}", (20, y_offset + 30), 
+                    cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
+
+        cv2.putText(frame, f"FPS={int(fps)}", (1100, y_offset), 
+                    cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
 
         # Display window name
-        cv2.imshow('Tracker', flipped_frame)
+        cv2.imshow('Live Pose Tracker', frame)
 
         # Check if 'q' is pressed to cancncel program
         if cv2.waitKey(1) & 0xFF == ord('q'):
