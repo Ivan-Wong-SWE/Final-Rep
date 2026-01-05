@@ -2,6 +2,7 @@
 from enum import Enum
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
+import warnings
 
 class MovementPhase(Enum):
     IDLE = 0
@@ -46,8 +47,22 @@ class ExerciseStrategy(ABC):
     def validate_start_end_position(self, joint_angles: JointAngles, head_vertical_delta: float):
         pass
 
+    # Override later when checking for a valid rep (squat and dip)
+    # Raw data, e,g, knee joint must be bellow hip joint
+    def depth_requirement(self, joint_angles: JointAngles, head_vertical_delta: float):
+        False
+
     # def muscle_action(self, joint_angles: JointAngles, head_vertical_delta: float): 
 
+class SquatStrategy(ExerciseStrategy):
+    name = "Squat"
+    min_rom_deg = 90
+    concentric_start: bool
+
+    def get_primary_joint(self, joint_angles: JointAngles) -> int:
+        if joint_angles.knee is not None:
+            return joint_angles.knee
+        warnings.warn("Knee angle is missing")
 
 # This literally does nothing right now, just a place holder 
 def check_angle(joint_angles, required_angle):
