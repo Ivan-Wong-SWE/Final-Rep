@@ -127,7 +127,6 @@ class PoseTracker:
         return angle
 
 
-             
 def main():
     pose_tracker = PoseTracker()
     
@@ -176,13 +175,25 @@ def main():
             landmarks = result.pose_landmarks[0]
             left_elbow = pose_tracker.calculate_angle(landmarks[12], landmarks[14], landmarks[16])
             right_elbow = pose_tracker.calculate_angle(landmarks[11], landmarks[13], landmarks[15])
+            left_knee = pose_tracker.calculate_angle(landmarks[24], landmarks[26], landmarks[28])
+            right_knee = pose_tracker.calculate_angle(landmarks[23], landmarks[25], landmarks[27])
+
 
             update_left_elbow = display_angles["left elbow"].update(left_elbow)
             update_right_elbow = display_angles["right elbow"].update(right_elbow)
+            update_left_knee = display_angles["left knee"].update(left_knee)
+            update_right_knee = display_angles["right knee"].update(right_knee)
+
+
+            
             
             cv2.putText(frame, f"Left Elbow Angle {update_left_elbow:.2f}", (20, y_offset), 
                     cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
-            cv2.putText(frame, f"Right Elbow Angle {update_right_elbow:.2f}", (20, y_offset + 30), 
+            cv2.putText(frame, f"Right Elbow Angle {update_right_elbow:.2f}", (20, y_offset * 2), 
+                    cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
+            cv2.putText(frame, f"Left Knee Angle {update_left_knee:.2f}", (20, y_offset * 3), 
+                    cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
+            cv2.putText(frame, f"Right Knee Angle {update_right_knee:.2f}", (20, y_offset * 4), 
                     cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
 
         cv2.putText(frame, f"FPS={int(fps)}", (1100, y_offset), 
