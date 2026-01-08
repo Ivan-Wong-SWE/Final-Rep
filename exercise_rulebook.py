@@ -3,6 +3,7 @@ from enum import Enum
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
 import warnings
+from typing import Tuple
 
 class MovementPhase(Enum):
     IDLE = 0
@@ -37,10 +38,14 @@ class ExerciseStrategy(ABC):
     concentric_start: bool
     min_movement_threshold_deg: 3
     min_head_vertical_delta: 5.0 # Calisthenics movements only
+    # Bellow should have a getter and setter to 
+    start_end_joint_angles: JointAngles
+    transition_joint_angles: JointAngles
+    get_head_start_position: float | None
 
     # abstractmethod is only required when there is no default implementation (interface)
     @abstractmethod
-    def get_primary_joint(self, joint_angles: JointAngles) -> int:
+    def get_primary_joint_and_head_pos(self, head_landmark, joint_angles: JointAngles) -> Tuple[JointAngles, float] | None:
         pass
 
     @abstractmethod
@@ -52,17 +57,32 @@ class ExerciseStrategy(ABC):
     def depth_requirement(self, joint_angles: JointAngles, head_vertical_delta: float):
         False
 
+    @abstractmethod
+    def get_head_start_position(self) -> float:
+        pass
+
+    def set_head_start_position(self, value) -> None:
+        self.get_head_start_position = value
+
     # def muscle_action(self, joint_angles: JointAngles, head_vertical_delta: float): 
 
 class SquatStrategy(ExerciseStrategy):
     name = "Squat"
     min_rom_deg = 90
     concentric_start: bool
+    min_movement_threshold_deg: 3
+    min_head_vertical_delta: 5.0 # Calisthenics movements only (compare to start position)
+    # Bellow should have a getter and setter to 
+    start_end_joint_angles: JointAngles
+    transition_joint_angles: JointAngles
 
-    def get_primary_joint(self, joint_angles: JointAngles) -> int:
-        if joint_angles.knee is not None:
-            return joint_angles.knee
-        warnings.warn("Knee angle is missing")
+
+    def get_primary_joint_and_head_pos(self, head_landmark, joint_angles: JointAngles) -> Tuple[JointAngles, float] | None:
+        if joint_angles.knee is None:
+            warnings.warn("Knee angle is missing")
+
+        return joint_angles.knee, head_landmark.y
+
 
 # This literally does nothing right now, just a place holder 
 def check_angle(joint_angles, required_angle):
@@ -71,7 +91,7 @@ def check_angle(joint_angles, required_angle):
             True
     False
 
-class movement_direction:
+class rep_tracker:
     def __init__(self, tolerance = 3):
         self.tolerance = tolerance
         self.phase = MovementPhase.IDLE
