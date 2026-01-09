@@ -34,7 +34,7 @@ class JointAngles:
 
 class ExerciseStrategy(ABC):
     name: str
-    min_rom_deg: int
+    min_rom_deg: float
     concentric_start: bool
     min_movement_threshold_deg: 3
     min_head_vertical_delta: 5.0 # Calisthenics movements only
@@ -49,12 +49,12 @@ class ExerciseStrategy(ABC):
         pass
 
     @abstractmethod
-    def validate_start_end_position(self, joint_angles: JointAngles, head_vertical_delta: float):
+    def validate_start_end_position(self, joint_angles: JointAngles, head_vertical_delta: float) -> bool:
         pass
 
     # Override later when checking for a valid rep (squat and dip)
     # Raw data, e,g, knee joint must be bellow hip joint
-    def depth_requirement(self, joint_angles: JointAngles, head_vertical_delta: float):
+    def depth_requirement(self, head_landmark, joint_angles: JointAngles) -> bool:
         False
 
     @abstractmethod
@@ -68,21 +68,38 @@ class ExerciseStrategy(ABC):
 
 class SquatStrategy(ExerciseStrategy):
     name = "Squat"
-    min_rom_deg = 90
-    concentric_start: bool
+    min_rom_deg = 90.0
+    concentric_start: True
     min_movement_threshold_deg: 3
     min_head_vertical_delta: 5.0 # Calisthenics movements only (compare to start position)
     # Bellow should have a getter and setter to 
-    start_end_joint_angles: JointAngles
-    transition_joint_angles: JointAngles
-
+    start_end_joint_angles = JointAngles(knee=180.0)
+    transition_joint_angles = JointAngles(knee=90.0)
+    get_head_start_position: float | None    
 
     def get_primary_joint_and_head_pos(self, head_landmark, joint_angles: JointAngles) -> Tuple[JointAngles, float] | None:
         if joint_angles.knee is None:
             warnings.warn("Knee angle is missing")
 
         return joint_angles.knee, head_landmark.y
+    
+    def validate_start_end_position(self, joint_angles: JointAngles, head_vertical_delta: float):
+        if abs(joint_angles.knee - self.start_end_joint_angles.knee) < self.min_movement_threshold_deg:
+            return True
+        
+        return False
 
+    def depth_requirement(self, landmarks) -> bool:
+        head_movement = (landmarks[0].y - self.get_head_start_position) > self.min_head_vertical_delta
+
+        # Add a check later to confirm unilateral movements are valid (if no landmark is visible override with none)
+        hip_below_knees = landmarks[23].y > landmarks[25].y or landmarks[24].y > landmarks[26].y
+
+        if head_movement and hip_below_knees:
+            return True
+        
+        return False
+            
 
 # This literally does nothing right now, just a place holder 
 def check_angle(joint_angles, required_angle):
