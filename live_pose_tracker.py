@@ -4,8 +4,8 @@ import time
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from collections import deque
-# from abc import ABC
 import math
+import exercise_rulebook 
 
 connection_dictionary = frozenset([
         # Head connections
@@ -151,6 +151,10 @@ def main():
     print(f"Current FPS={cap.get(cv2.CAP_PROP_FPS)}")
     print("Tracker Active. Press 'q' to quit.")
 
+    squat = exercise_rulebook.SquatStrategy()
+    squat_reps: list[exercise_rulebook.RawRepData] = []
+    squat_rep_attempts = 0
+
     while cap.isOpened():
         ret, frame = cap.read()
         if not ret:
@@ -167,6 +171,9 @@ def main():
 
         y_offset = 50
 
+        if len(squat_reps) == squat_rep_attempts:
+            squat_reps.append(exercise_rulebook.RawRepData())
+
         if result.pose_landmarks:
             for landmarks in result.pose_landmarks:
                 pose_tracker.draw_landmarks(frame, landmarks)
@@ -178,14 +185,47 @@ def main():
             left_knee = pose_tracker.calculate_angle(landmarks[24], landmarks[26], landmarks[28])
             right_knee = pose_tracker.calculate_angle(landmarks[23], landmarks[25], landmarks[27])
 
+            knee = (left_knee + right_knee) / 2
+            current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
+            
 
+            if squat_reps[squat_rep_attempts].start_angle is None and squat.validate_start_end_position(current_joint_angles):
+                start_time = time.time()
+                start_angle, head_position = squat.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
+                squat_reps[squat_rep_attempts].start_angle = start_angle
+                squat_reps[squat_rep_attempts].start_time = start_time
+                print(f"[START] Rep #{squat_rep_attempts} - Angle: {start_angle:.2f}")
+
+            if (squat_reps[squat_rep_attempts].start_angle is not None and 
+                squat_reps[squat_rep_attempts].transition_angle is None and 
+                squat.depth_requirement(landmarks)):
+                transition_time = time.time()
+                transition_angle, head_position = squat.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
+                squat_reps[squat_rep_attempts].transition_angle = transition_angle
+                squat_reps[squat_rep_attempts].transition_time = transition_time
+                print(f"[TRANSITION] Rep #{squat_rep_attempts} - Angle: {transition_angle:.2f}")
+
+            if squat_reps[squat_rep_attempts].start_angle is None and squat.validate_start_end_position(current_joint_angles):
+                start_time = time.time()
+                start_angle, head_position = squat.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
+                squat_reps[squat_rep_attempts].start_angle = start_angle
+                squat_reps[squat_rep_attempts].start_time = start_time
+
+            if (squat_reps[squat_rep_attempts].transition_angle is not None and 
+                squat_reps[squat_rep_attempts].end_angle is None and
+                squat.validate_start_end_position(current_joint_angles)):
+                end_time = time.time()
+                end_angle, head_position = squat.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
+                squat_reps[squat_rep_attempts].end_angle = end_angle
+                squat_reps[squat_rep_attempts].end_time = end_time
+                print(f"[END] Rep #{squat_rep_attempts} - Angle: {end_angle:.2f} - COMPLETE!")
+                squat_rep_attempts += 1  # Move to next rep
+            
+            # Can comment these out later, only for visual display
             update_left_elbow = display_angles["left elbow"].update(left_elbow)
             update_right_elbow = display_angles["right elbow"].update(right_elbow)
             update_left_knee = display_angles["left knee"].update(left_knee)
             update_right_knee = display_angles["right knee"].update(right_knee)
-
-
-            
             
             cv2.putText(frame, f"Left Elbow Angle {update_left_elbow:.2f}", (20, y_offset), 
                     cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
@@ -208,6 +248,8 @@ def main():
 
     cap.release()
     cv2.destroyAllWindows()
+
+    print(squat_reps)
 
 if __name__ == "__main__":
     main()
