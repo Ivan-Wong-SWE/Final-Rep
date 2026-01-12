@@ -124,44 +124,56 @@ def check_angle(joint_angles, required_angle):
     False
 
 class rep_tracker:
-    def __init__(self, tolerance = 3):
-        self.tolerance = tolerance
+    def __init__(self, exercise_strategy: ExerciseStrategy):
+        self.exercise_strategy = exercise_strategy
+        self.reps: list[RawRepData] = []
+        self.rep_attempt = 0
         self.phase = MovementPhase.IDLE
-        self.start_angle = None
-        self.transition_angle = None
-        # Differentitates between start of a idle (None), start of a rep, transition and finish angle
-        self.prev_angle = None
-        self.previous_phase = MovementPhase.IDLE
     
     # Happens when a rep is returned to starting angle, regardless of valid/invalid rep
     def reset(self):
         self.phase = MovementPhase.IDLE
 
+    def check_rep_attempt(self):
+        if len(self.reps) == self.rep_attempt:
+            self.reps.append(RawRepData())
+            print(f"added a new rep {self.rep_attempt}")
+
     # Temporarily only squat
-    # Replace head tolerance with starting position (all data)
-    def update_movement(self, joint_angles, vertical_head_delta, calisthenics = True, head_tolerance = 5):
+    # Add head delta check
+    def update(self, landmarks, current_joint_angles: JointAngles):
+        self.check_rep_attempt()
+        current_rep = self.reps[self.rep_attempt]
+        exercise = self.exercise_strategy
         # Calculate delta for each required joints
+        if current_rep.start_angle is None and exercise.validate_start_end_position(current_joint_angles):
+            start_time = time.time()
+            start_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
+            current_rep.start_angle = start_angle
+            current_rep.start_time = start_time
+            print(f"[START] Rep #{self.rep_attempt} - Angle: {start_angle:.2f}")
 
-        if calisthenics:
-            print("Tracking head movement for movement initiation")
+        if (current_rep.start_angle is not None and 
+            current_rep.transition_angle is None and 
+            exercise.depth_requirement(landmarks)):
+            transition_time = time.time()
+            transition_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
+            current_rep.transition_angle = transition_angle
+            current_rep.transition_time = transition_time
+            print(f"[TRANSITION] Rep #{self.rep_attempt} - Angle: {transition_angle:.2f}")
 
-        # Update from Idle to concentric or eccentric
-        if calisthenics and self.phase == MovementPhase.IDLE and vertical_head_delta > head_tolerance and check_angle(joint_angles, self.start_angle):
-            self.phase = MovementPhase.CONCENTRIC
-        elif calisthenics and self.phase == MovementPhase.IDLE and vertical_head_delta < -head_tolerance  and check_angle(joint_angles, self.start_angle):
-            self.phase = MovementPhase.ECCENTRIC
-        
-        # Update from concentric or eccentric to middle or invalid if partial ROM
-        if self.phase == MovementPhase.CONCENTRIC and check_angle(joint_angles, self.transition_angle):
-            # If delta increases instead of decreases make rep invalid
-            self.phase = MovementPhase.TRANSITION
-        elif self.phase == MovementPhase.ECCENTRIC and check_angle(joint_angles, self.transition_angle):
-            # If delta decreases instead of decreases
-            self.phase = MovementPhase.TRANSITION
-        # Implement invalid rep 
+        if current_rep.start_angle is None and exercise.validate_start_end_position(current_joint_angles):
+            start_time = time.time()
+            start_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
+            current_rep.start_angle = start_angle
+            current_rep.start_time = start_time
 
-        # Update from transition to concentric or eccentric
-        if calisthenics and self.phase == MovementPhase.TRANSITION and vertical_head_delta > head_tolerance and check_angle(joint_angles, self.finish_angle):
-            self.phase = MovementPhase.ECCENTRIC
-        elif calisthenics and self.phase == MovementPhase.TRANSITION and vertical_head_delta < -head_tolerance  and check_angle(joint_angles, self.finish_angle):
-            self.phase = MovementPhase.CONCENTRIC
+        if (current_rep.transition_angle is not None and 
+            current_rep.end_angle is None and
+            exercise.validate_start_end_position(current_joint_angles)):
+            end_time = time.time()
+            end_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
+            current_rep.end_angle = end_angle
+            current_rep.end_time = end_time
+            print(f"[END] Rep #{self.rep_attempt} - Angle: {end_angle:.2f} - COMPLETE!")
+            self.rep_attempt += 1  # Move to next rep
