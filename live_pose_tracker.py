@@ -152,8 +152,7 @@ def main():
     print("Tracker Active. Press 'q' to quit.")
 
     squat = exercise_rulebook.SquatStrategy()
-    squat_reps: list[exercise_rulebook.RawRepData] = []
-    squat_rep_attempts = 0
+    rep_tracker = exercise_rulebook.rep_tracker(squat)
 
     while cap.isOpened():
         ret, frame = cap.read()
@@ -171,9 +170,6 @@ def main():
 
         y_offset = 50
 
-        if len(squat_reps) == squat_rep_attempts:
-            squat_reps.append(exercise_rulebook.RawRepData())
-
         if result.pose_landmarks:
             for landmarks in result.pose_landmarks:
                 pose_tracker.draw_landmarks(frame, landmarks)
@@ -188,38 +184,7 @@ def main():
             knee = (left_knee + right_knee) / 2
             current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
             
-
-            if squat_reps[squat_rep_attempts].start_angle is None and squat.validate_start_end_position(current_joint_angles):
-                start_time = time.time()
-                start_angle, head_position = squat.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
-                squat_reps[squat_rep_attempts].start_angle = start_angle
-                squat_reps[squat_rep_attempts].start_time = start_time
-                print(f"[START] Rep #{squat_rep_attempts} - Angle: {start_angle:.2f}")
-
-            if (squat_reps[squat_rep_attempts].start_angle is not None and 
-                squat_reps[squat_rep_attempts].transition_angle is None and 
-                squat.depth_requirement(landmarks)):
-                transition_time = time.time()
-                transition_angle, head_position = squat.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
-                squat_reps[squat_rep_attempts].transition_angle = transition_angle
-                squat_reps[squat_rep_attempts].transition_time = transition_time
-                print(f"[TRANSITION] Rep #{squat_rep_attempts} - Angle: {transition_angle:.2f}")
-
-            if squat_reps[squat_rep_attempts].start_angle is None and squat.validate_start_end_position(current_joint_angles):
-                start_time = time.time()
-                start_angle, head_position = squat.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
-                squat_reps[squat_rep_attempts].start_angle = start_angle
-                squat_reps[squat_rep_attempts].start_time = start_time
-
-            if (squat_reps[squat_rep_attempts].transition_angle is not None and 
-                squat_reps[squat_rep_attempts].end_angle is None and
-                squat.validate_start_end_position(current_joint_angles)):
-                end_time = time.time()
-                end_angle, head_position = squat.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
-                squat_reps[squat_rep_attempts].end_angle = end_angle
-                squat_reps[squat_rep_attempts].end_time = end_time
-                print(f"[END] Rep #{squat_rep_attempts} - Angle: {end_angle:.2f} - COMPLETE!")
-                squat_rep_attempts += 1  # Move to next rep
+            rep_tracker.update(landmarks, current_joint_angles)
             
             # Can comment these out later, only for visual display
             update_left_elbow = display_angles["left elbow"].update(left_elbow)
@@ -249,7 +214,10 @@ def main():
     cap.release()
     cv2.destroyAllWindows()
 
-    print(squat_reps)
+    print("\n=== FINAL RESULTS ===")
+    print(f"Total reps completed: {rep_tracker.current_rep_index}")
+    for i, rep in enumerate(rep_tracker.get_reps()):
+        print(f"Rep {i}: {rep}")
 
 if __name__ == "__main__":
     main()
