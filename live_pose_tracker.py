@@ -47,16 +47,30 @@ connection_dictionary = frozenset([
         (28, 32)
     ])
 
+def display_angle(frame, label, value, y_position):
+    if value is not None:
+        text = f"{label} {value:.2f}"
+        colour = (255, 0, 0)
+    else:
+        text = f"{label} None"
+        colour = (0, 0, 255)
+    
+    cv2.putText(frame, f"{text}", (20, y_position), cv2.FONT_HERSHEY_SIMPLEX, 1, colour, 2)
+
+
+
 class DisplayData:
     def __init__(self, information_hz):
         self.information_hz = information_hz
         self.values = deque(maxlen=information_hz)
 
     def update(self, value):
-        self.values.append(value)
+        if value is None:
+            return None
         
-        return sum(self.values) / len(self.values)
+        self.values.append(value)
 
+        return sum(self.values) / len(self.values)
 
 class PoseTracker:
     def __init__(self):
@@ -80,6 +94,8 @@ class PoseTracker:
         )
 
         self.detector = vision.PoseLandmarker.create_from_options(options)
+        self.min_visibility = 0.5
+        self.min_presence = 0.5
 
     def process_frame(self, frame):
          # Calculate timestamp in ms
@@ -112,7 +128,14 @@ class PoseTracker:
             # cv2.line(image, start_point, end_point, color, thickness)
             cv2.line(frame, ((int(element_1.x * w), int(element_1.y * h))), ((int(element_2.x * w), int(element_2.y * h))),(0,0,0), 3)
 
+    def is_landmark_visible(self, landmark):
+        return (hasattr(landmark, 'visibility') and landmark.visibility >= self.min_visibility
+                and hasattr(landmark, 'presence') and landmark.presence >= self.min_presence)
+
     def calculate_angle(self, a, b, c):
+        if not (self.is_landmark_visible(a) and self.is_landmark_visible(b) and self.is_landmark_visible(c)):
+            return None
+
         # Get the vectors then find the angle of these vectors
         angle_1 = math.atan2(a.y - b.y, a.x - b.x)
         angle_2 = math.atan2(c.y - b.y, c.x - b.x)
@@ -181,10 +204,11 @@ def main():
             left_knee = pose_tracker.calculate_angle(landmarks[24], landmarks[26], landmarks[28])
             right_knee = pose_tracker.calculate_angle(landmarks[23], landmarks[25], landmarks[27])
 
-            knee = (left_knee + right_knee) / 2
-            current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
+            if left_knee is not None and right_knee is not None:    
+                knee = (left_knee + right_knee) / 2
+                current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
+                rep_tracker.update(landmarks, current_joint_angles)
             
-            rep_tracker.update(landmarks, current_joint_angles)
             
             # Can comment these out later, only for visual display
             update_left_elbow = display_angles["left elbow"].update(left_elbow)
@@ -192,14 +216,10 @@ def main():
             update_left_knee = display_angles["left knee"].update(left_knee)
             update_right_knee = display_angles["right knee"].update(right_knee)
             
-            cv2.putText(frame, f"Left Elbow Angle {update_left_elbow:.2f}", (20, y_offset), 
-                    cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
-            cv2.putText(frame, f"Right Elbow Angle {update_right_elbow:.2f}", (20, y_offset * 2), 
-                    cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
-            cv2.putText(frame, f"Left Knee Angle {update_left_knee:.2f}", (20, y_offset * 3), 
-                    cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
-            cv2.putText(frame, f"Right Knee Angle {update_right_knee:.2f}", (20, y_offset * 4), 
-                    cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
+            display_angle(frame, "Left Elbow Angle", update_left_elbow, y_offset)
+            display_angle(frame, "Right Elbow Angle", update_right_elbow, y_offset * 2)
+            display_angle(frame, "Left Knee Angle", update_left_knee, y_offset * 3)
+            display_angle(frame, "Right Knee Angle", update_right_knee, y_offset * 4)
 
         cv2.putText(frame, f"FPS={int(fps)}", (1100, y_offset), 
                     cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
