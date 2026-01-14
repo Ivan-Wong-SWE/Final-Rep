@@ -104,11 +104,11 @@ class SquatStrategy(ExerciseStrategy):
         
         return False
 
-    def depth_requirement(self, landmarks) -> bool:
-        # head_movement = (landmarks[0].y - self.get_head_start_position) > self.min_head_vertical_delta
-        head_movement = True
+    def depth_requirement(self, world_landmarks, head_start_position) -> bool:
+        head_movement = (world_landmarks[0].y - head_start_position) > self.min_head_vertical_delta
+        # head_movement = True
         # Add a check later to confirm unilateral movements are valid (if no landmark is visible override with none)
-        hip_below_knees = landmarks[23].y > landmarks[25].y or landmarks[24].y > landmarks[26].y
+        hip_below_knees = world_landmarks[23].y > world_landmarks[25].y or world_landmarks[24].y > world_landmarks[26].y
 
         if head_movement and hip_below_knees:
             return True
