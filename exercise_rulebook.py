@@ -38,7 +38,7 @@ class RawRepData:
 @dataclass
 class RepData:
     # Data for each repetiton
-    ROM: int
+    ROM: float
     concentric_duration: float
     eccentric_duration: float
     pause_duration: float
