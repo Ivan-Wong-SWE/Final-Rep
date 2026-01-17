@@ -3,9 +3,9 @@ from datetime import datetime
 import exercise_rulebook 
 
 class JSONRepStorage:
-    def __init__(self, filename="workout_data.csv"):
+    def __init__(self, filename="workout_data.json"):
         self.filename = filename
-        self.data() = self.load_data()
+        self.data = self.load_data()
 
     def load_data(self):
         try:
@@ -39,5 +39,16 @@ class JSONRepStorage:
         with open(self.filename, "w") as file:
             json.dump(self.data, file, indent=2)
 
-    def get_session(self):
-        pass
+    def get_session(self, session_id):
+        # Return all 
+        if session_id is None:
+            return self.data["sessions"]
+        
+        # Return specified session
+        for session in self.data["sessions"]:
+            if session["session_id"] == session_id:
+                return session
+            
+        return None
+                
+    
