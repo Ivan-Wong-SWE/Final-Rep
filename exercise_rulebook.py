@@ -38,6 +38,7 @@ class RawRepData:
 @dataclass
 class RepData:
     # Data for each repetiton
+    weight: float
     ROM: float
     concentric_duration: float
     eccentric_duration: float

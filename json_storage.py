@@ -50,5 +50,7 @@ class JSONRepStorage:
                 return session
             
         return None
-                
+
+    def get_exercise_sessions(self, exercise):
+        return [s for s in self.data["sessions"] if s["exercise"].lower() == exercise.lower()]            
     
