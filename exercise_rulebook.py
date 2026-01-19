@@ -115,6 +115,43 @@ class SquatStrategy(ExerciseStrategy):
             return True
         
         return False
+    
+class DipStrategy(ExerciseStrategy):
+    name = "Dip"
+    min_rom_deg = 70.0
+    concentric_start: False
+    min_movement_threshold_deg = 5
+    min_head_vertical_delta = 5.0 # Calisthenics movements only (compare to start position)
+    # Bellow should have a getter and setter to 
+    start_end_joint_angles = JointAngles(elbow=180.0)
+    transition_joint_angles = JointAngles(elbow=90.0)
+    get_head_start_position: float | None    
+
+    def get_primary_joint_and_head_pos(self, head_landmark, joint_angles: JointAngles) -> Tuple[JointAngles, float] | None:
+        if joint_angles.elbow is None:
+            warnings.warn("Knee angle is missing")
+
+        return joint_angles.elbow, head_landmark.y
+    
+    def validate_start_end_position(self, joint_angles: JointAngles):
+        if joint_angles.elbow is None:
+            return False
+
+        if abs(joint_angles.elbow - self.start_end_joint_angles.elbow) <= self.min_movement_threshold_deg:
+            return True
+        
+        return False
+
+    def depth_requirement(self, world_landmarks, head_start_position) -> bool:
+        head_movement = (world_landmarks[0].y - head_start_position) > self.min_head_vertical_delta
+        # head_movement = True
+        # Add a check later to confirm unilateral movements are valid (if no landmark is visible override with none)
+        shoulder_below_elbow = world_landmarks[14].y > world_landmarks[12].y or world_landmarks[13].y > world_landmarks[11].y
+
+        if head_movement and shoulder_below_elbow:
+            return True
+        
+        return False
             
 
 # This literally does nothing right now, just a place holder 
