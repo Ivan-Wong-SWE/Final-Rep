@@ -6,16 +6,11 @@ import warnings
 from typing import Tuple
 import time
 
-class MovementPhase(Enum):
+class JointMovementPhase(Enum):
     IDLE = 0
-    MOVING = 1
-    PAUSED = 2
-
-class MuscleContractoin(Enum):
-    ECCENTRIC = 0
-    CONCENTRIC = 1
-    ISOMETRIC = 2 # For later expansion
-
+    INCREASING = 1
+    DECREASING = 2
+    PAUSED = 3
 
 # Possible restructure later if I want to train a dataset like https://www.kaggle.com/datasets/mrigaankjaswal/exercise-detection-dataset
 @dataclass
@@ -28,9 +23,11 @@ class JointAngles:
 @dataclass
 class RawRepData:
     # Data for each repetiton
+    previous_angle: float | None = None
     start_time: float | None = None
     start_angle: JointAngles | None = None
-    transition_time: float | None = None
+    transition_start_time: float | None = None
+    transition_end_time: float | None = None
     transition_angle: JointAngles | None = None
     end_time: float | None = None
     end_angle: JointAngles | None = None
@@ -166,11 +163,11 @@ class rep_tracker:
         self.exercise_strategy = exercise_strategy
         self.reps: list[RawRepData] = []
         self.rep_attempt = 0
-        self.phase = MovementPhase.IDLE
+        self.phase = JointMovementPhase.IDLE
     
     # Happens when a rep is returned to starting angle, regardless of valid/invalid rep
     def reset(self):
-        self.phase = MovementPhase.IDLE
+        self.phase = JointMovementPhase.IDLE
 
     def check_rep_attempt(self):
         if len(self.reps) == self.rep_attempt:
@@ -183,35 +180,53 @@ class rep_tracker:
         self.check_rep_attempt()
         current_rep = self.reps[self.rep_attempt]
         exercise = self.exercise_strategy
+        
+        primary_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
+        time = time.time()
+        validate_start_end_position = exercise.validate_start_end_position(current_joint_angles)
+        depth_requirement = exercise.depth_requirement(landmarks)
+
+        current_rep.previous_angle = primary_angle
+
         # Calculate delta for each required joints
-        if current_rep.start_angle is None and exercise.validate_start_end_position(current_joint_angles):
-            start_time = time.time()
-            start_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
-            current_rep.start_angle = start_angle
-            current_rep.start_time = start_time
-            print(f"[START] Rep #{self.rep_attempt} - Angle: {start_angle:.2f}")
+        if current_rep.start_angle is None and validate_start_end_position:
+            current_rep.start_angle = primary_angle
+            current_rep.start_time = time
+            # self.phase = JointMovementPhase.DECREASING
+            print(f"[START] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
 
         if (current_rep.start_angle is not None and 
             current_rep.transition_angle is None and 
-            exercise.depth_requirement(landmarks)):
-            transition_time = time.time()
-            transition_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
-            current_rep.transition_angle = transition_angle
-            current_rep.transition_time = transition_time
-            print(f"[TRANSITION] Rep #{self.rep_attempt} - Angle: {transition_angle:.2f}")
+            depth_requirement):
+            current_rep.transition_angle = primary_angle
+            current_rep.transition_time = time
+            # self.phase = JointMovementPhase.PAUSED
+            print(f"[TRANSITION] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
 
-        if current_rep.start_angle is None and exercise.validate_start_end_position(current_joint_angles):
-            start_time = time.time()
-            start_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
-            current_rep.start_angle = start_angle
-            current_rep.start_time = start_time
+        # Check that the angle does not change from previous
+        if (current_rep.start_angle is not None and 
+            current_rep.transition_angle is not None and 
+            not depth_requirement):
+            current_rep.transition_angle = primary_angle
+            current_rep.transition_time = time
+            # self.phase = JointMovementPhase.INCREASING
+            print(f"[PAUSE] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
+            return
 
         if (current_rep.transition_angle is not None and 
             current_rep.end_angle is None and
-            exercise.validate_start_end_position(current_joint_angles)):
-            end_time = time.time()
-            end_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
-            current_rep.end_angle = end_angle
-            current_rep.end_time = end_time
-            print(f"[END] Rep #{self.rep_attempt} - Angle: {end_angle:.2f} - COMPLETE!")
+            validate_start_end_position):
+            current_rep.end_angle = primary_angle
+            current_rep.end_time = time
+            # self.phase = JointMovementPhase.IDLE
+            print(f"[END] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f} - COMPLETE!")
             self.rep_attempt += 1  # Move to next rep
+    
+    # Alter SquatStrategy (and others) to include enums so I can set them individually
+    def check_movement_reversal(self, current_rep, primary_angle):
+        # Squat and dip angles must be decreasing when descending
+        if ((self.phase == JointMovementPhase.DESCENDING and primary_angle > current_rep.previous_angle) or
+            (self.phase == JointMovementPhase.ASCENDING and primary_angle < current_rep.previous_angle)):
+            return True
+        
+        return False
