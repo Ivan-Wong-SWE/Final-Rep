@@ -52,6 +52,8 @@ class ExerciseStrategy(ABC):
     start_end_joint_angles: JointAngles
     transition_joint_angles: JointAngles
     get_head_start_position: float | None
+    start_movement: JointMovementPhase
+    end_movement: JointMovementPhase
 
     # abstractmethod is only required when there is no default implementation (interface)
     @abstractmethod
@@ -85,7 +87,9 @@ class SquatStrategy(ExerciseStrategy):
     # Bellow should have a getter and setter to 
     start_end_joint_angles = JointAngles(knee=180.0)
     transition_joint_angles = JointAngles(knee=90.0)
-    get_head_start_position: float | None    
+    get_head_start_position = None
+    start_movement = JointMovementPhase.DECREASING
+    end_movement = JointMovementPhase.INCREASING
 
     def get_primary_joint_and_head_pos(self, head_landmark, joint_angles: JointAngles) -> Tuple[JointAngles, float] | None:
         if joint_angles.knee is None:
