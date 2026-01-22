@@ -127,6 +127,8 @@ class DipStrategy(ExerciseStrategy):
     start_end_joint_angles = JointAngles(elbow=180.0)
     transition_joint_angles = JointAngles(elbow=90.0)
     get_head_start_position: float | None    
+    start_movement = JointMovementPhase.DECREASING
+    end_movement = JointMovementPhase.INCREASING
 
     def get_primary_joint_and_head_pos(self, head_landmark, joint_angles: JointAngles) -> Tuple[JointAngles, float] | None:
         if joint_angles.elbow is None:
@@ -227,10 +229,11 @@ class rep_tracker:
             self.rep_attempt += 1  # Move to next rep
     
     # Alter SquatStrategy (and others) to include enums so I can set them individually
-    def check_movement_reversal(self, current_rep, primary_angle):
+    def check_movement_reversal(self, primary_angle, current_rep: RawRepData, joint_movement_phase: JointMovementPhase):
         # Squat and dip angles must be decreasing when descending
-        if ((self.phase == JointMovementPhase.DESCENDING and primary_angle > current_rep.previous_angle) or
-            (self.phase == JointMovementPhase.ASCENDING and primary_angle < current_rep.previous_angle)):
+
+        if ((joint_movement_phase == JointMovementPhase.INCREASING and primary_angle < current_rep.previous_angle) or
+            (joint_movement_phase == JointMovementPhase.DECREASING and primary_angle > current_rep.previous_angle)):
             return True
         
         return False
