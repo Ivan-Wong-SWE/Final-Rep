@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from abc import ABC, abstractmethod
 import warnings
 from typing import Tuple
-import time
+from datetime import datetime
 
 class JointMovementPhase(Enum):
     IDLE = 0
@@ -46,12 +46,12 @@ class ExerciseStrategy(ABC):
     name: str
     min_rom_deg: float
     concentric_start: bool
-    min_movement_threshold_deg: 3
+    min_movement_threshold_deg: 3.0
     min_head_vertical_delta: 5.0 # Calisthenics movements only
     # Bellow should have a getter and setter to 
     start_end_joint_angles: JointAngles
     transition_joint_angles: JointAngles
-    get_head_start_position: float | None
+    head_start_position: float | None
     start_movement: JointMovementPhase
     end_movement: JointMovementPhase
 
@@ -66,7 +66,7 @@ class ExerciseStrategy(ABC):
 
     # Override later when checking for a valid rep (squat and dip)
     # Raw data, e,g, knee joint must be bellow hip joint
-    def depth_requirement(self, head_landmark, joint_angles: JointAngles) -> bool:
+    def depth_requirement(self, world_landmarks) -> bool:
         False
 
     # @abstractmethod
@@ -82,12 +82,12 @@ class SquatStrategy(ExerciseStrategy):
     name = "Squat"
     min_rom_deg = 70.0
     concentric_start: True
-    min_movement_threshold_deg = 5
-    min_head_vertical_delta = 5.0 # Calisthenics movements only (compare to start position)
+    min_movement_threshold_deg = 5.0
+    min_head_vertical_delta = 0.2 # Calisthenics movements only (compare to start position)
     # Bellow should have a getter and setter to 
     start_end_joint_angles = JointAngles(knee=180.0)
     transition_joint_angles = JointAngles(knee=90.0)
-    get_head_start_position = None
+    head_start_position = None
     start_movement = JointMovementPhase.DECREASING
     end_movement = JointMovementPhase.INCREASING
 
@@ -106,16 +106,30 @@ class SquatStrategy(ExerciseStrategy):
         
         return False
 
-    def depth_requirement(self, world_landmarks, head_start_position) -> bool:
-        head_movement = (world_landmarks[0].y - head_start_position) > self.min_head_vertical_delta
+    def depth_requirement(self, world_landmarks) -> bool:
+        # # head_movement = (world_landmarks[0].y - self.head_start_position) > self.min_head_vertical_delta
         # head_movement = True
-        # Add a check later to confirm unilateral movements are valid (if no landmark is visible override with none)
-        hip_below_knees = world_landmarks[23].y > world_landmarks[25].y or world_landmarks[24].y > world_landmarks[26].y
+        # # Add a check later to confirm unilateral movements are valid (if no landmark is visible override with none)
+        # hip_below_knees = (world_landmarks[23].y > world_landmarks[25].y) or (world_landmarks[24].y > world_landmarks[26].y)
 
-        if head_movement and hip_below_knees:
-            return True
+        # if head_movement and hip_below_knees:
+        #     return True
         
-        return False
+        # return False
+        if self.head_start_position is None:
+            return False
+            
+        head_drop = (world_landmarks[0].y - self.head_start_position)
+        # DIAGNOSTIC PRINTS: Uncomment these to see your actual values in the console
+        # print(f"Head Drop: {head_drop:.3f} | Threshold: {self.min_head_vertical_delta}")
+        
+        head_met = head_drop > self.min_head_vertical_delta
+        
+        # Check if EITHER hip is below the corresponding knee
+        hip_met = (world_landmarks[23].y > world_landmarks[25].y or 
+                world_landmarks[24].y > world_landmarks[26].y)
+                
+        return head_met and hip_met
     
 class DipStrategy(ExerciseStrategy):
     name = "Dip"
@@ -126,7 +140,7 @@ class DipStrategy(ExerciseStrategy):
     # Bellow should have a getter and setter to 
     start_end_joint_angles = JointAngles(elbow=180.0)
     transition_joint_angles = JointAngles(elbow=90.0)
-    get_head_start_position: float | None    
+    head_start_position: float | None    
     start_movement = JointMovementPhase.DECREASING
     end_movement = JointMovementPhase.INCREASING
 
@@ -145,8 +159,8 @@ class DipStrategy(ExerciseStrategy):
         
         return False
 
-    def depth_requirement(self, world_landmarks, head_start_position) -> bool:
-        head_movement = (world_landmarks[0].y - head_start_position) > self.min_head_vertical_delta
+    def depth_requirement(self, world_landmarks) -> bool:
+        head_movement = (world_landmarks[0].y - self.head_start_position) > self.min_head_vertical_delta
         # head_movement = True
         # Add a check later to confirm unilateral movements are valid (if no landmark is visible override with none)
         shoulder_below_elbow = world_landmarks[14].y > world_landmarks[12].y or world_landmarks[13].y > world_landmarks[11].y
@@ -188,34 +202,48 @@ class rep_tracker:
         exercise = self.exercise_strategy
         
         primary_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
-        time = time.time()
+        time = datetime.now()
         validate_start_end_position = exercise.validate_start_end_position(current_joint_angles)
-        depth_requirement = exercise.depth_requirement(landmarks)
+        # depth_requirement = exercise.depth_requirement(landmarks, head_position)
+        # print(f"depth requirement {depth_requirement}")
+
+        # if landmarks[0].y is not None:
+        #     depth_requirement = exercise.depth_requirement(landmarks)
+        # else:
+        #     depth_requirement = False
+        # print(f"depth requirement {depth_requirement}")
 
         current_rep.previous_angle = primary_angle
 
         # Calculate delta for each required joints
+        # Start exercise phase
         if current_rep.start_angle is None and validate_start_end_position:
             current_rep.start_angle = primary_angle
             current_rep.start_time = time
-            # self.phase = JointMovementPhase.DECREASING
+            self.phase = exercise.start_movement
+            exercise.head_start_position = head_position
             print(f"[START] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
 
+        depth_requirement = False
+        if current_rep.start_angle is not None:
+            depth_requirement = exercise.depth_requirement(landmarks)
+
+        # Transition exercsie phase
         if (current_rep.start_angle is not None and 
             current_rep.transition_angle is None and 
             depth_requirement):
             current_rep.transition_angle = primary_angle
-            current_rep.transition_time = time
-            # self.phase = JointMovementPhase.PAUSED
+            current_rep.transition_start_time = time
+            self.phase = JointMovementPhase.PAUSED
             print(f"[TRANSITION] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
 
-        # Check that the angle does not change from previous
-        if (current_rep.start_angle is not None and 
-            current_rep.transition_angle is not None and 
-            not depth_requirement):
-            current_rep.transition_angle = primary_angle
-            current_rep.transition_time = time
-            # self.phase = JointMovementPhase.INCREASING
+        # End transition exercise phase (pause)
+        if (current_rep.transition_angle is not None and 
+            not depth_requirement and
+            current_rep.transition_end_time is None):
+            # current_rep.transition_angle = primary_angle
+            current_rep.transition_end_time = time
+            self.phase = exercise.end_movement
             print(f"[PAUSE] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
             return
 
@@ -224,9 +252,10 @@ class rep_tracker:
             validate_start_end_position):
             current_rep.end_angle = primary_angle
             current_rep.end_time = time
-            # self.phase = JointMovementPhase.IDLE
+            self.phase = exercise.end_movement
             print(f"[END] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f} - COMPLETE!")
             self.rep_attempt += 1  # Move to next rep
+            exercise.head_start_position = None
     
     # Alter SquatStrategy (and others) to include enums so I can set them individually
     def check_movement_reversal(self, primary_angle, current_rep: RawRepData, joint_movement_phase: JointMovementPhase):

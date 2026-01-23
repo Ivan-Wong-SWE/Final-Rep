@@ -203,11 +203,13 @@ def main():
             right_elbow = pose_tracker.calculate_angle(landmarks[11], landmarks[13], landmarks[15])
             left_knee = pose_tracker.calculate_angle(landmarks[24], landmarks[26], landmarks[28])
             right_knee = pose_tracker.calculate_angle(landmarks[23], landmarks[25], landmarks[27])
+            
+            world_landmarks = result.pose_world_landmarks[0]
 
             if left_knee is not None and right_knee is not None:    
                 knee = (left_knee + right_knee) / 2
                 current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
-                rep_tracker.update(landmarks, current_joint_angles)
+                rep_tracker.update(world_landmarks, current_joint_angles)
             
             
             # Can comment these out later, only for visual display
@@ -220,7 +222,9 @@ def main():
             display_angle(frame, "Right Elbow Angle", update_right_elbow, y_offset * 2)
             display_angle(frame, "Left Knee Angle", update_left_knee, y_offset * 3)
             display_angle(frame, "Right Knee Angle", update_right_knee, y_offset * 4)
-
+            cv2.putText(frame, f"Reps: {rep_tracker.rep_attempt}", (20, y_offset * 5), 
+        cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
+            
         cv2.putText(frame, f"FPS={int(fps)}", (1100, y_offset), 
                     cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
 
@@ -235,8 +239,8 @@ def main():
     cv2.destroyAllWindows()
 
     print("\n=== FINAL RESULTS ===")
-    print(f"Total reps completed: {rep_tracker.current_rep_index}")
-    for i, rep in enumerate(rep_tracker.get_reps()):
+    print(f"Total reps completed: {rep_tracker.rep_attempt}")
+    for i, rep in enumerate(rep_tracker.reps):
         print(f"Rep {i}: {rep}")
 
 if __name__ == "__main__":
