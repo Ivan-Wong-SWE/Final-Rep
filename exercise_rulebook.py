@@ -67,7 +67,7 @@ class ExerciseStrategy(ABC):
     # Override later when checking for a valid rep (squat and dip)
     # Raw data, e,g, knee joint must be bellow hip joint
     def depth_requirement(self, world_landmarks) -> bool:
-        False
+        return False
 
     # @abstractmethod
     # def get_head_start_position(self) -> float:
@@ -80,10 +80,10 @@ class ExerciseStrategy(ABC):
 
 class SquatStrategy(ExerciseStrategy):
     name = "Squat"
-    min_rom_deg = 70.0
+    min_rom_deg = 90.0
     concentric_start: True
     min_movement_threshold_deg = 5.0
-    min_head_vertical_delta = 0.2 # Calisthenics movements only (compare to start position)
+    min_head_vertical_delta = 0.05 # Calisthenics movements only (compare to start position)
     # Bellow should have a getter and setter to 
     start_end_joint_angles = JointAngles(knee=180.0)
     transition_joint_angles = JointAngles(knee=90.0)
@@ -107,29 +107,27 @@ class SquatStrategy(ExerciseStrategy):
         return False
 
     def depth_requirement(self, world_landmarks) -> bool:
-        # # head_movement = (world_landmarks[0].y - self.head_start_position) > self.min_head_vertical_delta
-        # head_movement = True
-        # # Add a check later to confirm unilateral movements are valid (if no landmark is visible override with none)
-        # hip_below_knees = (world_landmarks[23].y > world_landmarks[25].y) or (world_landmarks[24].y > world_landmarks[26].y)
-
-        # if head_movement and hip_below_knees:
-        #     return True
-        
-        # return False
         if self.head_start_position is None:
             return False
+        
+        head_requirement = abs(world_landmarks[0].y - self.head_start_position) > self.min_head_vertical_delta
+
+        left_hip_below = False
+        right_hip_below = False
+    
+        # Left side check (landmarks 23=left hip, 25=left knee)
+        if (world_landmarks[23] is not None and 
+            world_landmarks[25] is not None):
+            left_hip_below = world_landmarks[23].y < world_landmarks[25].y
+        
+        # Right side check (landmarks 24=right hip, 26=right knee)
+        if (world_landmarks[24] is not None and 
+            world_landmarks[26] is not None):
+            right_hip_below = world_landmarks[24].y < world_landmarks[26].y
             
-        head_drop = (world_landmarks[0].y - self.head_start_position)
-        # DIAGNOSTIC PRINTS: Uncomment these to see your actual values in the console
-        # print(f"Head Drop: {head_drop:.3f} | Threshold: {self.min_head_vertical_delta}")
+        hip_below_knees = left_hip_below or right_hip_below
         
-        head_met = head_drop > self.min_head_vertical_delta
-        
-        # Check if EITHER hip is below the corresponding knee
-        hip_met = (world_landmarks[23].y > world_landmarks[25].y or 
-                world_landmarks[24].y > world_landmarks[26].y)
-                
-        return head_met and hip_met
+        return head_requirement and hip_below_knees
     
 class DipStrategy(ExerciseStrategy):
     name = "Dip"
@@ -204,14 +202,6 @@ class rep_tracker:
         primary_angle, head_position = exercise.get_primary_joint_and_head_pos(landmarks[0], current_joint_angles)
         time = datetime.now()
         validate_start_end_position = exercise.validate_start_end_position(current_joint_angles)
-        # depth_requirement = exercise.depth_requirement(landmarks, head_position)
-        # print(f"depth requirement {depth_requirement}")
-
-        # if landmarks[0].y is not None:
-        #     depth_requirement = exercise.depth_requirement(landmarks)
-        # else:
-        #     depth_requirement = False
-        # print(f"depth requirement {depth_requirement}")
 
         current_rep.previous_angle = primary_angle
 
@@ -224,13 +214,14 @@ class rep_tracker:
             exercise.head_start_position = head_position
             print(f"[START] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
 
-        depth_requirement = False
-        if current_rep.start_angle is not None:
-            depth_requirement = exercise.depth_requirement(landmarks)
+        depth_requirement = (current_rep.start_angle is not None and   
+                            exercise.depth_requirement(landmarks))
 
         # Transition exercsie phase
         if (current_rep.start_angle is not None and 
             current_rep.transition_angle is None and 
+            current_rep.transition_start_time is None and
+            (current_rep.start_angle - primary_angle) > exercise.min_rom_deg and 
             depth_requirement):
             current_rep.transition_angle = primary_angle
             current_rep.transition_start_time = time
@@ -239,13 +230,12 @@ class rep_tracker:
 
         # End transition exercise phase (pause)
         if (current_rep.transition_angle is not None and 
-            not depth_requirement and
-            current_rep.transition_end_time is None):
+            current_rep.transition_end_time is None and
+            depth_requirement):
             # current_rep.transition_angle = primary_angle
             current_rep.transition_end_time = time
             self.phase = exercise.end_movement
             print(f"[PAUSE] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
-            return
 
         if (current_rep.transition_angle is not None and 
             current_rep.end_angle is None and
