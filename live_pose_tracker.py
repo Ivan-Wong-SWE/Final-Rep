@@ -210,7 +210,15 @@ def main():
                 knee = (left_knee + right_knee) / 2
                 current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
                 rep_tracker.update(world_landmarks, current_joint_angles)
-            
+            elif left_knee is None and right_knee is not None:    
+                knee = right_knee
+                current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
+                rep_tracker.update(world_landmarks, current_joint_angles)
+            elif left_knee is not None and right_knee is None:    
+                knee = left_knee
+                current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
+                rep_tracker.update(world_landmarks, current_joint_angles)
+                
             
             # Can comment these out later, only for visual display
             update_left_elbow = display_angles["left elbow"].update(left_elbow)

@@ -217,24 +217,28 @@ class rep_tracker:
         depth_requirement = (current_rep.start_angle is not None and   
                             exercise.depth_requirement(landmarks))
 
-        # Transition exercsie phase
+        # Transition exercsie phase, continously updated to find the deepest angle
         if (current_rep.start_angle is not None and 
-            current_rep.transition_angle is None and 
-            current_rep.transition_start_time is None and
+            # current_rep.transition_angle is None and 
+            current_rep.transition_end_time is None and
             (current_rep.start_angle - primary_angle) > exercise.min_rom_deg and 
-            depth_requirement):
+            depth_requirement and
+            not self.check_movement_reversal(primary_angle, current_rep, exercise.start_movement)):
             current_rep.transition_angle = primary_angle
-            current_rep.transition_start_time = time
+            if current_rep.transition_start_time is None:
+                current_rep.transition_start_time = time
             self.phase = JointMovementPhase.PAUSED
-            print(f"[TRANSITION] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
+            # print(f"[TRANSITION] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
 
         # End transition exercise phase (pause)
         if (current_rep.transition_angle is not None and 
             current_rep.transition_end_time is None and
-            depth_requirement):
-            # current_rep.transition_angle = primary_angle
+            depth_requirement and
+            self.check_movement_reversal(primary_angle, current_rep, exercise.start_movement)):
+            # current_rep.transition_angle = current_rep.previous_angle
             current_rep.transition_end_time = time
             self.phase = exercise.end_movement
+            print(f"[TRANSITION] Rep #{self.rep_attempt} - Angle: {current_rep.transition_end_time:.2f}")
             print(f"[PAUSE] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
 
         if (current_rep.transition_angle is not None and 
