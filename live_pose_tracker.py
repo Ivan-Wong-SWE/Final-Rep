@@ -177,6 +177,9 @@ def main():
     squat = exercise_rulebook.SquatStrategy()
     rep_tracker = exercise_rulebook.rep_tracker(squat)
 
+    dip = exercise_rulebook.SquatStrategy()
+    rep_tracker_2 = exercise_rulebook.rep_tracker(dip)
+
     while cap.isOpened():
         ret, frame = cap.read()
         if not ret:
@@ -206,6 +209,7 @@ def main():
             
             world_landmarks = result.pose_world_landmarks[0]
 
+            # Squat
             if left_knee is not None and right_knee is not None:    
                 knee = (left_knee + right_knee) / 2
                 current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
@@ -218,6 +222,20 @@ def main():
                 knee = left_knee
                 current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
                 rep_tracker.update(world_landmarks, current_joint_angles)
+
+            # Dip
+            if left_elbow is not None and right_elbow is not None:    
+                elbow = (left_elbow + right_elbow) / 2
+                current_joint_angles =  exercise_rulebook.JointAngles(elbow=elbow)
+                rep_tracker_2.update(world_landmarks, current_joint_angles)
+            elif left_elbow is None and right_elbow is not None:    
+                elbow = right_elbow
+                current_joint_angles =  exercise_rulebook.JointAngles(elbow=elbow)
+                rep_tracker_2.update(world_landmarks, current_joint_angles)
+            elif left_elbow is not None and right_elbow is None:    
+                elbow = left_elbow
+                current_joint_angles =  exercise_rulebook.JointAngles(elbow=elbow)
+                rep_tracker_2.update(world_landmarks, current_joint_angles)
                 
             
             # Can comment these out later, only for visual display
@@ -230,8 +248,10 @@ def main():
             display_angle(frame, "Right Elbow Angle", update_right_elbow, y_offset * 2)
             display_angle(frame, "Left Knee Angle", update_left_knee, y_offset * 3)
             display_angle(frame, "Right Knee Angle", update_right_knee, y_offset * 4)
-            cv2.putText(frame, f"Reps: {rep_tracker.rep_attempt}", (20, y_offset * 5), 
-        cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
+            cv2.putText(frame, f"Squat Reps: {rep_tracker.rep_attempt}", (20, y_offset * 5), 
+            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
+            cv2.putText(frame, f"Dip Reps: {rep_tracker.rep_attempt}", (20, y_offset * 6), 
+            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
             
         cv2.putText(frame, f"FPS={int(fps)}", (1100, y_offset), 
                     cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
