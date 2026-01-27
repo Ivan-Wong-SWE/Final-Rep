@@ -203,8 +203,6 @@ class rep_tracker:
         time = datetime.now()
         validate_start_end_position = exercise.validate_start_end_position(current_joint_angles)
 
-        current_rep.previous_angle = primary_angle
-
         # Calculate delta for each required joints
         # Start exercise phase
         if current_rep.start_angle is None and validate_start_end_position:
@@ -224,16 +222,22 @@ class rep_tracker:
             (current_rep.start_angle - primary_angle) > exercise.min_rom_deg and 
             depth_requirement and
             not self.check_movement_reversal(primary_angle, current_rep, exercise.start_movement)):
-            current_rep.transition_angle = primary_angle
+
             if current_rep.transition_start_time is None:
                 current_rep.transition_start_time = time
+                current_rep.transition_angle = primary_angle
+            
+            if current_rep.transition_angle is not None and current_rep.transition_angle < primary_angle:
+                current_rep.transition_angle = primary_angle
+
             self.phase = JointMovementPhase.PAUSED
             # print(f"[TRANSITION] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
+            print(f"Check movemnt reversal - {self.check_movement_reversal(primary_angle, current_rep, exercise.start_movement)}")
+
 
         # End transition exercise phase (pause)
         if (current_rep.transition_angle is not None and 
             current_rep.transition_end_time is None and
-            depth_requirement and
             self.check_movement_reversal(primary_angle, current_rep, exercise.start_movement)):
             # current_rep.transition_angle = current_rep.previous_angle
             current_rep.transition_end_time = time
@@ -250,6 +254,9 @@ class rep_tracker:
             print(f"[END] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f} - COMPLETE!")
             self.rep_attempt += 1  # Move to next rep
             exercise.head_start_position = None
+
+        # Update after blocks of code implement check_movement_reversal
+        current_rep.previous_angle = primary_angle
     
     # Alter SquatStrategy (and others) to include enums so I can set them individually
     def check_movement_reversal(self, primary_angle, current_rep: RawRepData, joint_movement_phase: JointMovementPhase):
