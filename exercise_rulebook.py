@@ -81,7 +81,7 @@ class ExerciseStrategy(ABC):
 class SquatStrategy(ExerciseStrategy):
     name = "Squat"
     min_rom_deg = 90.0
-    concentric_start: True
+    concentric_start: False
     min_movement_threshold_deg = 5.0
     min_head_vertical_delta = 0.05 # Calisthenics movements only (compare to start position)
     # Bellow should have a getter and setter to 
@@ -131,20 +131,20 @@ class SquatStrategy(ExerciseStrategy):
     
 class DipStrategy(ExerciseStrategy):
     name = "Dip"
-    min_rom_deg = 70.0
+    min_rom_deg = 90.0
     concentric_start: False
     min_movement_threshold_deg = 5
-    min_head_vertical_delta = 5.0 # Calisthenics movements only (compare to start position)
+    min_head_vertical_delta = 0.05 # Calisthenics movements only (compare to start position)
     # Bellow should have a getter and setter to 
     start_end_joint_angles = JointAngles(elbow=180.0)
     transition_joint_angles = JointAngles(elbow=90.0)
-    head_start_position: float | None    
+    head_start_position = None
     start_movement = JointMovementPhase.DECREASING
     end_movement = JointMovementPhase.INCREASING
 
     def get_primary_joint_and_head_pos(self, head_landmark, joint_angles: JointAngles) -> Tuple[JointAngles, float] | None:
         if joint_angles.elbow is None:
-            warnings.warn("Knee angle is missing")
+            warnings.warn("Elbow angle is missing")
 
         return joint_angles.elbow, head_landmark.y
     
@@ -158,23 +158,27 @@ class DipStrategy(ExerciseStrategy):
         return False
 
     def depth_requirement(self, world_landmarks) -> bool:
-        head_movement = (world_landmarks[0].y - self.head_start_position) > self.min_head_vertical_delta
-        # head_movement = True
-        # Add a check later to confirm unilateral movements are valid (if no landmark is visible override with none)
-        shoulder_below_elbow = world_landmarks[14].y > world_landmarks[12].y or world_landmarks[13].y > world_landmarks[11].y
-
-        if head_movement and shoulder_below_elbow:
-            return True
+        if self.head_start_position is None:
+            return False
         
-        return False
-            
+        head_requirement = abs(world_landmarks[0].y - self.head_start_position) > self.min_head_vertical_delta
 
-# This literally does nothing right now, just a place holder 
-def check_angle(joint_angles, required_angle):
-    for angles in required_angle:
-        if joint_angles:
-            True
-    False
+        left_shoulder_below = False
+        right_shoulder_below = False
+    
+        # Left side check (landmarks 23=left hip, 25=left knee)
+        if (world_landmarks[14] is not None and 
+            world_landmarks[12] is not None):
+            left_shoulder_below = world_landmarks[12].y < world_landmarks[14].y
+        
+        # Right side check (landmarks 24=right hip, 26=right knee)
+        if (world_landmarks[13] is not None and 
+            world_landmarks[11] is not None):
+            right_shoulder_below = world_landmarks[11].y < world_landmarks[13].y
+            
+        shoulder_below_elbow = left_shoulder_below or right_shoulder_below
+        
+        return head_requirement and shoulder_below_elbow
 
 class rep_tracker:
     def __init__(self, exercise_strategy: ExerciseStrategy):
