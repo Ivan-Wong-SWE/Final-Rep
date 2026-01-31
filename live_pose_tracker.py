@@ -177,7 +177,7 @@ def main():
     squat = exercise_rulebook.SquatStrategy()
     rep_tracker = exercise_rulebook.rep_tracker(squat)
 
-    dip = exercise_rulebook.SquatStrategy()
+    dip = exercise_rulebook.DipStrategy()
     rep_tracker_2 = exercise_rulebook.rep_tracker(dip)
 
     while cap.isOpened():
@@ -250,7 +250,7 @@ def main():
             display_angle(frame, "Right Knee Angle", update_right_knee, y_offset * 4)
             cv2.putText(frame, f"Squat Reps: {rep_tracker.rep_attempt}", (20, y_offset * 5), 
             cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
-            cv2.putText(frame, f"Dip Reps: {rep_tracker.rep_attempt}", (20, y_offset * 6), 
+            cv2.putText(frame, f"Dip Reps: {rep_tracker_2.rep_attempt}", (20, y_offset * 6), 
             cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
             
         cv2.putText(frame, f"FPS={int(fps)}", (1100, y_offset), 
@@ -266,9 +266,14 @@ def main():
     cap.release()
     cv2.destroyAllWindows()
 
-    print("\n=== FINAL RESULTS ===")
+    print("\n=== FINAL RESULTS SQUAT ===")
     print(f"Total reps completed: {rep_tracker.rep_attempt}")
     for i, rep in enumerate(rep_tracker.reps):
+        print(f"Rep {i}: {rep}")
+
+    print("\n=== FINAL RESULTS DIPS ===")
+    print(f"Total reps completed: {rep_tracker_2.rep_attempt}")
+    for i, rep in enumerate(rep_tracker_2.reps):
         print(f"Rep {i}: {rep}")
 
 if __name__ == "__main__":

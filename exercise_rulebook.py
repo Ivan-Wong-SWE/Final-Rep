@@ -80,10 +80,10 @@ class ExerciseStrategy(ABC):
 
 class SquatStrategy(ExerciseStrategy):
     name = "Squat"
-    min_rom_deg = 90.0
-    concentric_start: False
+    min_rom_deg = 80.0
+    concentric_start =  False
     min_movement_threshold_deg = 5.0
-    min_head_vertical_delta = 0.05 # Calisthenics movements only (compare to start position)
+    min_head_vertical_delta = 0.1 # Calisthenics movements only (compare to start position)
     # Bellow should have a getter and setter to 
     start_end_joint_angles = JointAngles(knee=180.0)
     transition_joint_angles = JointAngles(knee=90.0)
@@ -131,10 +131,10 @@ class SquatStrategy(ExerciseStrategy):
     
 class DipStrategy(ExerciseStrategy):
     name = "Dip"
-    min_rom_deg = 90.0
+    min_rom_deg = 80.0
     concentric_start: False
     min_movement_threshold_deg = 5
-    min_head_vertical_delta = 0.05 # Calisthenics movements only (compare to start position)
+    min_head_vertical_delta = 0.1 # Calisthenics movements only (compare to start position)
     # Bellow should have a getter and setter to 
     start_end_joint_angles = JointAngles(elbow=180.0)
     transition_joint_angles = JointAngles(elbow=90.0)
@@ -166,12 +166,12 @@ class DipStrategy(ExerciseStrategy):
         left_shoulder_below = False
         right_shoulder_below = False
     
-        # Left side check (landmarks 23=left hip, 25=left knee)
+        # Left side check 
         if (world_landmarks[14] is not None and 
             world_landmarks[12] is not None):
             left_shoulder_below = world_landmarks[12].y < world_landmarks[14].y
         
-        # Right side check (landmarks 24=right hip, 26=right knee)
+        # Right side check
         if (world_landmarks[13] is not None and 
             world_landmarks[11] is not None):
             right_shoulder_below = world_landmarks[11].y < world_landmarks[13].y
@@ -265,6 +265,8 @@ class rep_tracker:
     # Alter SquatStrategy (and others) to include enums so I can set them individually
     def check_movement_reversal(self, primary_angle, current_rep: RawRepData, joint_movement_phase: JointMovementPhase):
         # Squat and dip angles must be decreasing when descending
+        if current_rep.previous_angle == None:
+            return False
 
         if ((joint_movement_phase == JointMovementPhase.INCREASING and primary_angle < current_rep.previous_angle) or
             (joint_movement_phase == JointMovementPhase.DECREASING and primary_angle > current_rep.previous_angle)):
