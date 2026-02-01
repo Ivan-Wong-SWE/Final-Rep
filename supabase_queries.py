@@ -34,14 +34,16 @@ class sessions:
 # Test Code
 try: 
     response = supabase.table("users").select("*").execute()
-    print(response.data)
+    print(f"Response data: {response.data}\n\n")
 except Exception:
     print(Exception)
+
+
 
 class SupabaseQueries:
     def __init__(self, filename="workout_data.json"):
         self.filename = filename
-        self.data = self.load_data()
+        # self.data = self.load_data()
         
     def load_data(self, user_id):
         try:
@@ -81,3 +83,23 @@ class SupabaseQueries:
         except Exception as e:
             print("Failed ot save session")
             print(e)
+
+    def get_exercise_history(self, user_id, exercise_name):
+            try:
+                response = supabase.rpc("get_user_exercise_history", {
+                    "sql_user_id": user_id,
+                    "sql_exercise_name": exercise_name
+                }).execute()
+
+                if response.data:
+                    return pl.DataFrame(response.data)
+                return pl.DataFrame()
+                
+            except Exception as e:
+                print(f"SQL Execution Error: {e}")
+                return None
+
+# Usage
+queries = SupabaseQueries()
+df = queries.get_exercise_history(1, "Dip")
+print(df)
