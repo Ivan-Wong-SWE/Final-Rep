@@ -85,21 +85,37 @@ class SupabaseQueries:
             print(e)
 
     def get_exercise_history(self, user_id, exercise_name):
-            try:
-                response = supabase.rpc("get_user_exercise_history", {
-                    "sql_user_id": user_id,
-                    "sql_exercise_name": exercise_name
-                }).execute()
+        try:
+            response = supabase.rpc("get_user_exercise_history", {
+                "sql_user_id": user_id,
+                "sql_exercise_name": exercise_name
+            }).execute()
 
-                if response.data:
-                    return pl.DataFrame(response.data)
-                return pl.DataFrame()
-                
-            except Exception as e:
-                print(f"SQL Execution Error: {e}")
-                return None
+            if response.data:
+                return pl.DataFrame(response.data)
+            return pl.DataFrame()
+            
+        except Exception as e:
+            print(f"Get Exercise History Execution Error: {e}")
+            return None
+            
+    def get_session_history(self, user_id):
+        try: 
+            response = supabase.rpc("get_user_session_history", {
+                "sql_user_id": user_id
+            }).execute()
+
+            if response.data:
+                return pl.DataFrame(response.data)
+            return pl.DataFrame
+    
+        except Exception as e:
+            print(f"Get Session History Execution error: {e}")
+
 
 # Usage
 queries = SupabaseQueries()
 df = queries.get_exercise_history(1, "Dip")
+print(df)
+df = queries.get_session_history(2)
 print(df)
