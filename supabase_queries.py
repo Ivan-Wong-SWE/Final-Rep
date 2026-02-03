@@ -16,7 +16,7 @@ class repetitions:
     rep_count: int
     ROM: float
     concentric_duration: float
-    ecentric_duration: float
+    eccentric_duration: float
     pause_duration: float
     valid: bool
 
@@ -53,36 +53,79 @@ class SupabaseQueries:
         except Exception as e:
             print("Failed to load data")
             print(e)
+
     
-    def save_session(self, user_id, data):
-        sample_rep = repetitions(
-            rep_count = 1,
-            ROM = 85.0,                  
-            concentric_duration = 1.2,   
-            ecentric_duration = 2.3,     
-            pause_duration = 0.0,
-            valid = True
-        )
+    def get_exercise_id(self, exercise_name: str) -> int | None:
+        response = supabase.table("exercise_definitions").select("exercise_id").eq("exercise_name", exercise_name).execute()
 
-        sample_exercise = exercises(
-            exercise_name="squat",
-            reps=[sample_rep]
-        )
+        if response.data is not None:
+            return response.data[0]["exercise_id"]
+        
+        return None
 
-        sample_session = sessions(
-            session_id=1,
-            date=1706600000.0,  # example Unix timestamp
-            exercise=[sample_exercise]
-        )
+    def save_session(self, user_id, session: sessions):
         try:
-            data = sample_session
+            session_response = supabase.table("sessions").insert({
+                "date": session.date,
+                "user_id": user_id
+            }).execute()
 
-            response = supabase.table("posts").insert(data).execute
+            session_id = session_response.data[0]["session_id"]
 
-            print(f"Successfully inserted a new row: {response}")
+            for exercise in session.exercise:
+                exercise_id = self.get_exercise_id(exercise.exercise_name)
+
+                session_exercise_response = supabase.table("session_exercises").insert({
+                    "session_id": session_id,
+                    "exercise_id": exercise_id
+                }).execute()
+
+                reps = [
+                    {
+                        "rep_count": rep.rep_count,
+                        "rom": rep.ROM,
+                        "concentric_duration": rep.concentric_duration,
+                        "eccentric_duration": rep.eccentric_duration,
+                        "pause_duration": rep.pause_duration,
+                        "valid": rep.valid,
+                        "session_exercise_id": session_exercise_response.data[0]["session_exercise_id"]
+                    }
+                    for rep in exercise.reps
+                ]
+                
+                supabase.table("repetitions").insert(reps).execute()
+
         except Exception as e:
-            print("Failed ot save session")
+            print("Failed to save session")
             print(e)
+        # sample_rep = repetitions(
+        #     rep_count = 1,
+        #     ROM = 85.0,                  
+        #     concentric_duration = 1.2,   
+        #     eccentric_duration = 2.3,     
+        #     pause_duration = 0.0,
+        #     valid = True
+        # )
+
+        # sample_exercise = exercises(
+        #     exercise_name="squat",
+        #     reps=[sample_rep]
+        # )
+
+        # sample_session = sessions(
+        #     session_id=1,
+        #     date=1706600000.0,  # example Unix timestamp
+        #     exercise=[sample_exercise]
+        # )
+        # try:
+        #     data = sample_session
+
+        #     response = supabase.table("posts").insert(data).execute
+
+        #     print(f"Successfully inserted a new row: {response}")
+        # except Exception as e:
+        #     print("Failed ot save session")
+        #     print(e)
 
     def get_exercise_history(self, user_id, exercise_name):
         try:
