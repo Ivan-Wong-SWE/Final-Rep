@@ -76,7 +76,7 @@ class PoseTracker:
     def __init__(self):
         # mp.tasks.BaseOptions API reference https://ai.google.dev/edge/api/mediapipe/python/mp/tasks/BaseOptions
         base_options = mp.tasks.BaseOptions(
-            model_asset_path='pose_landmarker_lite.task',
+            model_asset_path='pose_landmarker_full.task',
             model_asset_buffer=None,
             delegate=mp.tasks.BaseOptions.Delegate.GPU
         )
@@ -86,9 +86,9 @@ class PoseTracker:
             base_options=base_options,
             running_mode=mp.tasks.vision.RunningMode.VIDEO,
             num_poses=1,
-            min_pose_detection_confidence= 0.5,
-            min_pose_presence_confidence= 0.5,
-            min_tracking_confidence= 0.5,
+            min_pose_detection_confidence= 0.7,
+            min_pose_presence_confidence= 0.7,
+            min_tracking_confidence= 0.7,
             output_segmentation_masks=False,
             result_callback=None
         )
@@ -158,6 +158,9 @@ def main():
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
     cap.set(cv2.CAP_PROP_FPS, 30)
 
+    cap = cv2.VideoCapture("dip.mp4")
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 2)
+
     # Information display refresh rate (fps and angles)
     prev_time = 0
     refresh_rate = 10
@@ -191,7 +194,7 @@ def main():
         prev_time = current_time
 
         # Process flipped frame
-        frame = cv2.flip(frame, 1)
+        # frame = cv2.flip(frame, 1)
         result = pose_tracker.process_frame(frame)
 
         y_offset = 50
@@ -256,8 +259,10 @@ def main():
         cv2.putText(frame, f"FPS={int(fps)}", (1100, y_offset), 
                     cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
 
+        display_frame = cv2.resize(frame, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_LINEAR)
+
         # Display window name
-        cv2.imshow('Live Pose Tracker', frame)
+        cv2.imshow('Live Pose Tracker', display_frame)
 
         # Check if 'q' is pressed to cancncel program
         if cv2.waitKey(1) & 0xFF == ord('q'):
