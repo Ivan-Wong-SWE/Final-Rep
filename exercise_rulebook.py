@@ -131,10 +131,10 @@ class SquatStrategy(ExerciseStrategy):
     
 class DipStrategy(ExerciseStrategy):
     name = "Dip"
-    min_rom_deg = 80.0
+    min_rom_deg = 90.0
     concentric_start: False
-    min_movement_threshold_deg = 5
-    min_head_vertical_delta = 0.1 # Calisthenics movements only (compare to start position)
+    min_movement_threshold_deg = 10.0
+    min_head_vertical_delta = 0.05 # Calisthenics movements only (compare to start position)
     # Bellow should have a getter and setter to 
     start_end_joint_angles = JointAngles(elbow=180.0)
     transition_joint_angles = JointAngles(elbow=90.0)
@@ -208,20 +208,28 @@ class rep_tracker:
         validate_start_end_position = exercise.validate_start_end_position(current_joint_angles)
 
         # Calculate delta for each required joints
-        # Start exercise phase
-        if current_rep.start_angle is None and validate_start_end_position:
-            current_rep.start_angle = primary_angle
-            current_rep.start_time = time
-            self.phase = exercise.start_movement
-            exercise.head_start_position = head_position
-            print(f"[START] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
+        # Start exercise phase continously updated to find the deepest angle
+        if current_rep.transition_angle is None and validate_start_end_position:
+            if current_rep.start_angle is None:
+                # First time detecting start position
+                current_rep.start_angle = primary_angle
+                current_rep.start_time = time
+                self.phase = exercise.start_movement
+                exercise.head_start_position = head_position
+                print(f"[START] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
+            
+            elif abs(180.0 - primary_angle) < abs(180.0 - current_rep.start_angle):
+                # Found a closer angle to full lockout - update it
+                current_rep.start_angle = primary_angle
+                current_rep.start_time = time
+                exercise.head_start_position = head_position
+                print(f"[START UPDATED] Rep #{self.rep_attempt} - New angle: {primary_angle:.2f}")
 
         depth_requirement = (current_rep.start_angle is not None and   
                             exercise.depth_requirement(landmarks))
 
         # Transition exercsie phase, continously updated to find the deepest angle
-        if (current_rep.start_angle is not None and 
-            # current_rep.transition_angle is None and 
+        if (current_rep.start_angle is not None and
             current_rep.transition_end_time is None and
             (current_rep.start_angle - primary_angle) > exercise.min_rom_deg and 
             depth_requirement and
@@ -230,14 +238,23 @@ class rep_tracker:
             if current_rep.transition_start_time is None:
                 current_rep.transition_start_time = time
                 current_rep.transition_angle = primary_angle
-            
-            if current_rep.transition_angle is not None and current_rep.transition_angle < primary_angle:
-                current_rep.transition_angle = primary_angle
 
-            self.phase = JointMovementPhase.PAUSED
-            # print(f"[TRANSITION] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
+            if (exercise.start_movement == JointMovementPhase.DECREASING and
+            current_rep.transition_angle is not None and 
+            current_rep.transition_angle > primary_angle):
+                    current_rep.transition_angle = primary_angle
+            elif (exercise.start_movement == JointMovementPhase.INCREASING and 
+            current_rep.transition_angle is not None and 
+            current_rep.transition_angle < primary_angle):
+                    current_rep.transition_angle = primary_angle
             print(f"Check movemnt reversal - {self.check_movement_reversal(primary_angle, current_rep, exercise.start_movement)}")
-
+        
+        # # Partial rep
+        # if (current_rep.transition_angle is not None and 
+        #     current_rep.end_angle is None and
+        #     not validate_start_end_position and
+        #     abs(primary_angle - exercise.start_end_joint_angles.elbow) < 30):  # within 30 degrees
+        #     print(f"[PARTIAL] Rep #{self.rep_attempt} - Got to {primary_angle:.2f}° (need ~{exercise.start_end_joint_angles.elbow}°)")
 
         # End transition exercise phase (pause)
         if (current_rep.transition_angle is not None and 
@@ -249,6 +266,7 @@ class rep_tracker:
             print(f"[TRANSITION] Rep #{self.rep_attempt} - Angle: {current_rep.transition_end_time:.2f}")
             print(f"[PAUSE] Rep #{self.rep_attempt} - Angle: {primary_angle:.2f}")
 
+        # Completed Rep
         if (current_rep.transition_angle is not None and 
             current_rep.end_angle is None and
             validate_start_end_position):
