@@ -94,13 +94,15 @@ class PoseTracker:
         )
 
         self.detector = vision.PoseLandmarker.create_from_options(options)
-        self.min_visibility = 0.5
-        self.min_presence = 0.5
+        self.min_visibility = 0.3
+        self.min_presence = 0.3
+        self.frame_count = 0
 
-    def process_frame(self, frame):
-         # Calculate timestamp in ms
-        timestamp = int(time.time() * 1000)
-
+    def process_frame(self, frame, fps):
+        # Calculate timestamp in ms
+        # timestamp = int(time.time() * 1000)
+        timestamp = int((self.frame_count / fps) * 1000)
+        self.frame_count += 1
         # cv2 uses BGR whilst mediapipe uses RGB (BGR -> RGB)
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
@@ -149,7 +151,6 @@ class PoseTracker:
         
         return angle
 
-
 def main():
     pose_tracker = PoseTracker()
     
@@ -183,6 +184,8 @@ def main():
     dip = exercise_rulebook.DipStrategy()
     rep_tracker_2 = exercise_rulebook.rep_tracker(dip)
 
+    video_fps = cap.get(cv2.CAP_PROP_FPS)
+
     while cap.isOpened():
         ret, frame = cap.read()
         if not ret:
@@ -195,7 +198,7 @@ def main():
 
         # Process flipped frame
         # frame = cv2.flip(frame, 1)
-        result = pose_tracker.process_frame(frame)
+        result = pose_tracker.process_frame(frame, video_fps)
 
         y_offset = 50
 
@@ -205,12 +208,12 @@ def main():
             
             # One and only person
             landmarks = result.pose_landmarks[0]
-            left_elbow = pose_tracker.calculate_angle(landmarks[12], landmarks[14], landmarks[16])
-            right_elbow = pose_tracker.calculate_angle(landmarks[11], landmarks[13], landmarks[15])
-            left_knee = pose_tracker.calculate_angle(landmarks[24], landmarks[26], landmarks[28])
-            right_knee = pose_tracker.calculate_angle(landmarks[23], landmarks[25], landmarks[27])
-            
             world_landmarks = result.pose_world_landmarks[0]
+
+            left_elbow = pose_tracker.calculate_angle(world_landmarks[12], world_landmarks[14], world_landmarks[16])
+            right_elbow = pose_tracker.calculate_angle(world_landmarks[11], world_landmarks[13], world_landmarks[15])
+            left_knee = pose_tracker.calculate_angle(world_landmarks[24], world_landmarks[26], world_landmarks[28])
+            right_knee = pose_tracker.calculate_angle(world_landmarks[23], world_landmarks[25], world_landmarks[27])
 
             # Squat
             if left_knee is not None and right_knee is not None:    
@@ -239,8 +242,6 @@ def main():
                 elbow = left_elbow
                 current_joint_angles =  exercise_rulebook.JointAngles(elbow=elbow)
                 rep_tracker_2.update(world_landmarks, current_joint_angles)
-                
-            
             # Can comment these out later, only for visual display
             update_left_elbow = display_angles["left elbow"].update(left_elbow)
             update_right_elbow = display_angles["right elbow"].update(right_elbow)
