@@ -151,16 +151,35 @@ class PoseTracker:
         
         return angle
 
-def main():
+def run_app():
     pose_tracker = PoseTracker()
     
-    cap = cv2.VideoCapture(0)
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-    cap.set(cv2.CAP_PROP_FPS, 30)
+    mode = input("Select Mode 'Live' for Live or Video File Path: ").strip()
+    exercise_choice = input("Select exercise 'S' for Squat or 'D' for Dip: ").strip().lower()
+    map = { 's': exercise_rulebook.SquatStrategy(), 'd': exercise_rulebook.DipStrategy() }
+    
+    exercise = map.get(exercise_choice) 
 
-    cap = cv2.VideoCapture("dip.mp4")
-    cap.set(cv2.CAP_PROP_BUFFERSIZE, 2)
+    if exercise is None: 
+        print("Invalid exercise. Defaulting to Squat.")
+        return
+
+    if mode == 'Live':
+        source = 0 
+    else:
+        source = mode
+
+    if source == 0:
+        cap = cv2.VideoCapture(0)
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+        cap.set(cv2.CAP_PROP_FPS, 30)
+    else:
+        cap = cv2.VideoCapture(source)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 2)
+        video_fps = cap.get(cv2.CAP_PROP_FPS)
+
+    rep_tracker = exercise_rulebook.rep_tracker(exercise)
 
     # Information display refresh rate (fps and angles)
     prev_time = 0
@@ -178,26 +197,19 @@ def main():
     print(f"Current FPS={cap.get(cv2.CAP_PROP_FPS)}")
     print("Tracker Active. Press 'q' to quit.")
 
-    squat = exercise_rulebook.SquatStrategy()
-    rep_tracker = exercise_rulebook.rep_tracker(squat)
-
-    dip = exercise_rulebook.DipStrategy()
-    rep_tracker_2 = exercise_rulebook.rep_tracker(dip)
-
-    video_fps = cap.get(cv2.CAP_PROP_FPS)
-
     while cap.isOpened():
         ret, frame = cap.read()
         if not ret:
             break
 
+        # Process flipped frame for live
+        if source == 0:
+            frame = cv2.flip(frame, 1)
+
         current_time = time.time()
         fps = current_fps.update(1 / (current_time - prev_time))
-        # fps = 1 / (current_time - prev_time)
         prev_time = current_time
 
-        # Process flipped frame
-        # frame = cv2.flip(frame, 1)
         result = pose_tracker.process_frame(frame, video_fps)
 
         y_offset = 50
@@ -215,34 +227,25 @@ def main():
             left_knee = pose_tracker.calculate_angle(world_landmarks[24], world_landmarks[26], world_landmarks[28])
             right_knee = pose_tracker.calculate_angle(world_landmarks[23], world_landmarks[25], world_landmarks[27])
 
-            # Squat
-            if left_knee is not None and right_knee is not None:    
-                knee = (left_knee + right_knee) / 2
-                current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
-                rep_tracker.update(world_landmarks, current_joint_angles)
-            elif left_knee is None and right_knee is not None:    
-                knee = right_knee
-                current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
-                rep_tracker.update(world_landmarks, current_joint_angles)
-            elif left_knee is not None and right_knee is None:    
-                knee = left_knee
-                current_joint_angles =  exercise_rulebook.JointAngles(knee=knee)
+
+            angles_to_average = []
+
+            if exercise.name == 'Squat':
+                angles_to_average = [a for a in [left_knee, right_knee] if a is not None]
+            elif exercise.name == 'Dip':
+                angles_to_average = [a for a in [left_elbow, right_elbow] if a is not None]
+
+            if angles_to_average:
+                avg_angle = sum(angles_to_average) / len(angles_to_average)
+                
+                # Create the JointAngles object dynamically based on exercise
+                if exercise.name == 'Squat':
+                    current_joint_angles = exercise_rulebook.JointAngles(knee=avg_angle)
+                else:
+                    current_joint_angles = exercise_rulebook.JointAngles(elbow=avg_angle)
+                    
                 rep_tracker.update(world_landmarks, current_joint_angles)
 
-            # Dip
-            if left_elbow is not None and right_elbow is not None:    
-                elbow = (left_elbow + right_elbow) / 2
-                current_joint_angles =  exercise_rulebook.JointAngles(elbow=elbow)
-                rep_tracker_2.update(world_landmarks, current_joint_angles)
-            elif left_elbow is None and right_elbow is not None:    
-                elbow = right_elbow
-                current_joint_angles =  exercise_rulebook.JointAngles(elbow=elbow)
-                rep_tracker_2.update(world_landmarks, current_joint_angles)
-            elif left_elbow is not None and right_elbow is None:    
-                elbow = left_elbow
-                current_joint_angles =  exercise_rulebook.JointAngles(elbow=elbow)
-                rep_tracker_2.update(world_landmarks, current_joint_angles)
-            # Can comment these out later, only for visual display
             update_left_elbow = display_angles["left elbow"].update(left_elbow)
             update_right_elbow = display_angles["right elbow"].update(right_elbow)
             update_left_knee = display_angles["left knee"].update(left_knee)
@@ -252,9 +255,7 @@ def main():
             display_angle(frame, "Right Elbow Angle", update_right_elbow, y_offset * 2)
             display_angle(frame, "Left Knee Angle", update_left_knee, y_offset * 3)
             display_angle(frame, "Right Knee Angle", update_right_knee, y_offset * 4)
-            cv2.putText(frame, f"Squat Reps: {rep_tracker.rep_attempt}", (20, y_offset * 5), 
-            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
-            cv2.putText(frame, f"Dip Reps: {rep_tracker_2.rep_attempt}", (20, y_offset * 6), 
+            cv2.putText(frame, f"{exercise.name} Reps: {rep_tracker.rep_attempt}", (20, y_offset * 5), 
             cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
             
         cv2.putText(frame, f"FPS={int(fps)}", (1100, y_offset), 
@@ -263,7 +264,7 @@ def main():
         display_frame = cv2.resize(frame, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_LINEAR)
 
         # Display window name
-        cv2.imshow('Live Pose Tracker', display_frame)
+        cv2.imshow('Pose Tracker', display_frame)
 
         # Check if 'q' is pressed to cancncel program
         if cv2.waitKey(1) & 0xFF == ord('q'):
@@ -277,10 +278,5 @@ def main():
     for i, rep in enumerate(rep_tracker.reps):
         print(f"Rep {i}: {rep}")
 
-    print("\n=== FINAL RESULTS DIPS ===")
-    print(f"Total reps completed: {rep_tracker_2.rep_attempt}")
-    for i, rep in enumerate(rep_tracker_2.reps):
-        print(f"Rep {i}: {rep}")
-
 if __name__ == "__main__":
-    main()
+    run_app()
