@@ -155,8 +155,8 @@ def run_app():
     pose_tracker = PoseTracker()
     
     mode = input("Select Mode 'Live' for Live or Video File Path: ").strip()
-    exercise_choice = input("Select exercise 'S' for Squat or 'D' for Dip: ").strip().lower()
-    map = { 's': exercise_rulebook.SquatStrategy(), 'd': exercise_rulebook.DipStrategy() }
+    exercise_choice = input("Select exercise 'S' for Squat or 'D' for Dip or 'P' for Pull Up: ").strip().lower()
+    map = { 's': exercise_rulebook.SquatStrategy(), 'd': exercise_rulebook.DipStrategy(), 'p': exercise_rulebook.PullupStrategy() }
     
     exercise = map.get(exercise_choice) 
 
@@ -174,6 +174,7 @@ def run_app():
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
         cap.set(cv2.CAP_PROP_FPS, 30)
+        video_fps = 30
     else:
         cap = cv2.VideoCapture(source)
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 2)
@@ -209,7 +210,7 @@ def run_app():
         current_time = time.time()
         fps = current_fps.update(1 / (current_time - prev_time))
         prev_time = current_time
-
+        
         result = pose_tracker.process_frame(frame, video_fps)
 
         y_offset = 50
@@ -232,7 +233,7 @@ def run_app():
 
             if exercise.name == 'Squat':
                 angles_to_average = [a for a in [left_knee, right_knee] if a is not None]
-            elif exercise.name == 'Dip':
+            elif exercise.name == 'Dip' or exercise.name == 'Pull Up':
                 angles_to_average = [a for a in [left_elbow, right_elbow] if a is not None]
 
             if angles_to_average:
@@ -241,7 +242,7 @@ def run_app():
                 # Create the JointAngles object dynamically based on exercise
                 if exercise.name == 'Squat':
                     current_joint_angles = exercise_rulebook.JointAngles(knee=avg_angle)
-                else:
+                elif exercise.name == 'Dip' or exercise.name == 'Pull Up':
                     current_joint_angles = exercise_rulebook.JointAngles(elbow=avg_angle)
                     
                 rep_tracker.update(world_landmarks, current_joint_angles)
@@ -260,9 +261,12 @@ def run_app():
             
         cv2.putText(frame, f"FPS={int(fps)}", (1100, y_offset), 
                     cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
-
-        display_frame = cv2.resize(frame, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_LINEAR)
-
+        
+        if source != 0:
+            display_frame = cv2.resize(frame, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_LINEAR)
+        else:
+            display_frame = frame
+            
         # Display window name
         cv2.imshow('Pose Tracker', display_frame)
 
