@@ -27,7 +27,6 @@ class exercises:
 
 @dataclass
 class sessions:
-    session_id: int
     date: float
     exercise: list[exercises]
 
@@ -157,8 +156,9 @@ class SupabaseQueries:
 
 
 # Usage
-queries = SupabaseQueries()
-df = queries.get_exercise_history(1, "Dip")
-print(df)
-df = queries.get_session_history(2)
-print(df)
+if __name__ == "__main__":
+    queries = SupabaseQueries()
+    df = queries.get_exercise_history(1, "Dip")
+    print(df)
+    df = queries.get_session_history(2)
+    print(df)

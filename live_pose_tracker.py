@@ -6,6 +6,9 @@ from mediapipe.tasks.python import vision
 from collections import deque
 import math
 import exercise_rulebook 
+import supabase_queries
+from supabase_queries import repetitions, exercises, sessions
+from datetime import datetime
 
 connection_dictionary = frozenset([
         # Head connections
@@ -282,5 +285,56 @@ def run_app():
     for i, rep in enumerate(rep_tracker.reps):
         print(f"Rep {i}: {rep}")
 
+    return rep_tracker
+
+def add_to_supabase(exercise_set: exercise_rulebook.rep_tracker):
+    response = input("Add to supabase? Enter 'Y' for yes or 'N' for no ").strip()
+    
+    if response == 'y':
+        reps = []
+
+        for i, raw_rep in enumerate(exercise_set.reps):
+            if raw_rep.end_time is not None:
+                eccentric_duration = (raw_rep.transition_end_time - raw_rep.start_time).total_seconds()
+                
+                if raw_rep.transition_start_time and raw_rep.transition_end_time:
+                    pause_duration = (raw_rep.transition_end_time - raw_rep.transition_start_time).total_seconds()
+                else:
+                    pause_duration = 0.0
+                
+                concentric_duration = (raw_rep.end_time - raw_rep.transition_end_time).total_seconds()
+                
+                ROM = abs(raw_rep.start_angle - raw_rep.transition_angle)
+
+                rep = repetitions(
+                    rep_count = i,
+                    ROM = ROM,
+                    concentric_duration = concentric_duration,
+                    eccentric_duration = eccentric_duration,
+                    pause_duration = pause_duration,
+                    valid = True
+                )
+
+                reps.append(rep)
+            
+        exercise = exercises(
+            exercise_name = exercise_set.exercise_strategy.name,
+            reps = reps
+        )
+
+        session = sessions(
+            date = datetime.now().isoformat(),
+            exercise = [exercise]
+        )
+
+        db = supabase_queries.SupabaseQueries()
+        user_id = 1
+        db.save_session(1, session)
+
+        print("Adding to supabase")
+    else:
+        print("Set not added to supabase")
+
 if __name__ == "__main__":
-    run_app()
+    exercise_set = run_app()
+    add_to_supabase(exercise_set)
