@@ -1,0 +1,20 @@
+import React from 'react';
+import './App.css';
+import { Dashboard } from './pages/dashboard';
+import { DashboardRedirect } from './pages/dashboard_redirect';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+
+function App() {
+  return (
+      <BrowserRouter>
+        <Routes>
+          <Route path="dashboard" element={<Dashboard />} />
+
+          <Route path="/" element={<DashboardRedirect />} />
+          <Route path="" element={<DashboardRedirect />} />
+        </Routes>
+      </BrowserRouter>
+  );
+}
+
+export default App;
