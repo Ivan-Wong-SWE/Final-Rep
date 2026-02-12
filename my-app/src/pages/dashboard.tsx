@@ -1,5 +1,7 @@
 // import Navbar from '../components/navbar';
 
+import Navbar from "../components/navbar";
+
 export function Dashboard() {
   const containerStyle = {
     padding: '40px',
@@ -9,6 +11,8 @@ export function Dashboard() {
   };
   return (
     <>
+      <Navbar>
+      </Navbar>
       <div style={containerStyle}>
             <header>
               <h1 style={{ fontSize: '32px', color: '#333' }}>Dashboard</h1>
