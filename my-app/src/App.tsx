@@ -3,6 +3,7 @@ import './App.css';
 import { Dashboard } from './pages/dashboard';
 import { DashboardRedirect } from './pages/dashboard_redirect';
 import { History } from './pages/history'
+import { Exercises } from './pages/exercises'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 function App() {
@@ -11,6 +12,7 @@ function App() {
         <Routes>
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="history" element={<History />} />
+          <Route path="exercises" element={<Exercises />} />
 
           <Route path="/" element={<DashboardRedirect />} />
           <Route path="" element={<DashboardRedirect />} />
