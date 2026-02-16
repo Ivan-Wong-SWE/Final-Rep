@@ -6,7 +6,7 @@ from mediapipe.tasks.python import vision
 from collections import deque
 import math
 import exercise_rulebook 
-import supabase_queries
+import supabase_queries as supabase_queries
 from supabase_queries import repetitions, exercises, sessions
 from datetime import datetime
 
