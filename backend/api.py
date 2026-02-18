@@ -10,11 +10,12 @@ load_dotenv()
 
 app = FastAPI()
 
-app.middleware(
+app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
         "http://localhost:3000",
+        "http://127.0.0.1:8000",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -48,26 +49,7 @@ async def get_exercise_history(user_id: int):
 @app.post("/api/sessions/{user_id}")
 async def save_session(user_id: int, session: sessions):
     try:
-        # Convert Pydantic models → your dataclasses
-        session_data = sessions(
-            date=session.date,
-            exercise=[
-                exercises(
-                    exercise_name=ex.exercise_name,
-                    reps=[
-                        repetitions(
-                            rep_count=r.rep_count,
-                            ROM=r.ROM,
-                            concentric_duration=r.concentric_duration,
-                            eccentric_duration=r.eccentric_duration,
-                            pause_duration=r.pause_duration,
-                            valid=r.valid
-                        ) for r in ex.reps
-                    ]
-                ) for ex in session.exercise
-            ]
-        )
-        queries.save_session(user_id, session_data)
+        queries.save_session(user_id, session)
         return {"message": "Session saved successfully"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
