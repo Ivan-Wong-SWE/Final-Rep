@@ -1,6 +1,6 @@
-// import Navbar from '../components/navbar';
-
+import { useState } from "react";
 import Navbar from "../components/navbar";
+import Modal from "../components/modal";
 
 export function Dashboard() {
   const containerStyle = {
@@ -9,6 +9,10 @@ export function Dashboard() {
     minHeight: '100vh',
     fontFamily: 'sans-serif'
   };
+
+  const [showPoseTracker, setShowPoseTracker] = useState(false);
+  
+
   return (
     <>
       <Navbar>
@@ -18,13 +22,10 @@ export function Dashboard() {
               <h1 style={{ fontSize: '32px', color: '#333' }}>Dashboard</h1>
               <p>Welcome to your fitness tracker.</p>
             </header>
-            
-            <main style={{ marginTop: '20px' }}>
-              <div style={{ padding: '20px', background: 'white', borderRadius: '8px' }}>
-                <h2>Rep Counter Status</h2>
-                <p>MediaPipe Tracker: Ready</p>
-              </div>
-            </main>
+            <button  onClick={() => setShowPoseTracker(true)}>Record or Upload Set</button>
+            <Modal visible={showPoseTracker} setVisible={setShowPoseTracker}>
+              <p>Hi link pose_tracker here for specific exercises/as an option</p>
+            </Modal>
           </div>
     </>
   );
