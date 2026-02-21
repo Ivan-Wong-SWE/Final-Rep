@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { Navigate } from 'react-router-dom';
 
 export default function Navbar(props: { children?: ReactNode, colour?: string, textColour?: string }) {
   const navbar_pages = [
@@ -17,9 +18,10 @@ export default function Navbar(props: { children?: ReactNode, colour?: string, t
         <ul className="nav-menu">
           {navbar_pages.map((item, index) => (
             <li key={index} className="nav-item">
-              <a href={item.href} className="nav-link">
+              <Navigate to={item.href}></Navigate>
+              {/* <a href={item.href} className="nav-link">
                 {item.label}
-              </a>
+              </a> */}
             </li>
           ))}
         </ul>
