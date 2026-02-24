@@ -18,11 +18,7 @@ export default function Navbar(props: { children?: ReactNode, colour?: string, t
         <ul className="nav-menu">
           {navbar_pages.map((item, index) => (
             <li key={index} className="nav-item">
-
               <Link to={item.href}>{item.label}</Link>
-              {/* <a href={item.href} className="nav-link">
-                {item.label}
-              </a> */}
             </li>
           ))}
         </ul>
