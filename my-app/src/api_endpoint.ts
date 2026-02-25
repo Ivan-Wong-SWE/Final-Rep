@@ -1,8 +1,8 @@
-import { Repetitions, Exercises, Sessions } from "../my-app/src/types"
-const BASE_URL = "http://localhost:8000";
+import { Repetitions, Exercises, Sessions } from "./types"
+const BASE_URL = "http://127.0.0.1:8000";
 
 export async function getSessionHistory(userId: number): Promise<Sessions[]> {
-  const res = await fetch(`/api/sessions/${userId}`)
+  const res = await fetch(`${BASE_URL}/api/sessions/${userId}`)
   if (!res.ok) {
     throw new Error(`Failed to get sessions: ${res.status}`)
   }
@@ -11,7 +11,7 @@ export async function getSessionHistory(userId: number): Promise<Sessions[]> {
 }
 
 export async function getExerciseHistory(userId: number, exerciseId: number): Promise<Exercises[]> {
-  const res = await fetch(`/api/sessions/${userId}/exercise/${exerciseId}`)
+  const res = await fetch(`${BASE_URL}/api/sessions/${userId}/exercise/${exerciseId}`)
   if (!res.ok) {
     throw new Error(`Failed to get exercise history: ${res.status}`)
   }
@@ -20,7 +20,7 @@ export async function getExerciseHistory(userId: number, exerciseId: number): Pr
 }
 
 export async function saveSession(userId: number, session: Sessions): Promise<void> {
-  const res = await fetch(`/api/sessions/${userId}`)
+  const res = await fetch(`${BASE_URL}/api/sessions/${userId}`)
   if (!res.ok) {
     throw new Error(`Failed to save sessions: ${res.status}`)
   }

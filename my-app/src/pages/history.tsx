@@ -1,6 +1,6 @@
 import Navbar from "../components/navbar";
 import { useState, useEffect } from "react";
-import { getSessionHistory } from "../../../backend/api_endpoint";
+import { getSessionHistory } from "../api_endpoint";
 import { Repetitions, Exercises, Sessions } from "../types";
 
 
@@ -9,7 +9,7 @@ export function History() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const userId = 1;
+    const userId = 2;
     getSessionHistory(userId).then(data => {
       console.log("API Response:", data);
       setSessions(data);

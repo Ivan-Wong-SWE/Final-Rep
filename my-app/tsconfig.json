@@ -22,5 +22,5 @@
   },
   "include": [
     "src"
-, "../backend/api_endpoint.ts"  ]
+, "src/api_endpoint.ts"  ]
 }
