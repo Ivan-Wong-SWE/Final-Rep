@@ -21,3 +21,15 @@ export interface Sessions {
   date: number;
   exercise: Exercises[];
 }
+
+export interface FlatSessions {
+  session_id: number;
+  date: number;
+  exercise_name: string;
+  rep_count: number;
+  ROM: number;
+  concentric_duration: number;
+  eccentric_duration: number;
+  pause_duration: number;
+  valid: boolean;
+}
