@@ -53,7 +53,11 @@ export function History() {
           {sessions.map((session, index) => (
             <div key={index} className="session-history-item">
               <h1>Session #{session.session_id} - {session.date}</h1>
-              {/* {} */}
+              {/* {session.exercise.map((exer: Exercises, index) => (
+                {exer.reps.map((rep: Repetitions, index) => (
+                  <p>Exercise: {exer.exercise_name} Rep Count {rep.rep_count} Valid {rep.valid}</p>
+                ))}
+              ))} */}
             </div>
           ))}
         </div>
