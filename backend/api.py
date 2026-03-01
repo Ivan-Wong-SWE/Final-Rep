@@ -32,16 +32,16 @@ queries = SupabaseQueries()
 @app.get("/api/sessions/{user_id}")
 async def get_session_history(user_id: int):
     try: 
-        df = queries.get_session_history(user_id)
-        return df.to_dicts()
+        # df = queries.get_session_history(user_id)
+        return queries.get_session_history(user_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 # Api function to get all exercise history
-@app.get("/api/sessions/{user_id}/exercise/{exercise_id}")
-async def get_exercise_history(user_id: int):
+@app.get("/api/sessions/{user_id}/exercise/{exercise_name}")
+async def get_exercise_history(user_id: int, exercise_name: str):
     try: 
-        df = queries.get_exercise_history(user_id)
+        df = queries.get_exercise_history(user_id, exercise_name)
         return df.to_dicts()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

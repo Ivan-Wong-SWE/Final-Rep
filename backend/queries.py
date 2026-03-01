@@ -125,14 +125,23 @@ class SupabaseQueries:
         }).execute()
 
         if response.data:
-            return pl.DataFrame(response.data)
+            df = pl.DataFrame(response.data, strict=False)
+            return df.with_columns([
+                pl.col("rom").cast(pl.Float64),
+                pl.col("concentric_duration").cast(pl.Float64),
+                pl.col("eccentric_duration").cast(pl.Float64),
+            ])
+    
+        # if response.data:
+        #     return pl.DataFrame(response.data)
         return pl.DataFrame()
             
     def get_session_history(self, user_id):
         response = supabase.rpc("get_user_session_history", {
             "sql_user_id": user_id
         }).execute()
-
-        if response.data:
-            return pl.DataFrame(response.data)
-        return pl.DataFrame()
+        
+        return response.data if response.data else []
+        # if response.data:
+        #     return pl.DataFrame(response.data)
+        # return pl.DataFrame()
