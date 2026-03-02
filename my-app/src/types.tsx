@@ -4,7 +4,7 @@ export type StateSetter<T> = React.Dispatch<React.SetStateAction<T>>;
 
 export interface Repetitions {
   rep_count: number;
-  ROM: number;
+  rom: number;
   concentric_duration: number;
   eccentric_duration: number;
   pause_duration: number;
@@ -13,13 +13,13 @@ export interface Repetitions {
 
 export interface Exercises {
   exercise_name: string;
-  reps: Repetitions[];
+  repetitions: Repetitions[];
 }
 
 export interface Sessions {
   session_id: number;
   date: number;
-  exercise: Exercises[];
+  exercises: Exercises[];
 }
 
 export interface FlatSessions {
@@ -27,7 +27,7 @@ export interface FlatSessions {
   date: number;
   exercise_name: string;
   rep_count: number;
-  ROM: number;
+  rom: number;
   concentric_duration: number;
   eccentric_duration: number;
   pause_duration: number;

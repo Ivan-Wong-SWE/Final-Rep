@@ -45,19 +45,24 @@ export function History() {
 
   return (
     <>
-      <Navbar>
-      </Navbar>
+      <Navbar />
+      {/* </Navbar> */}
       <div>
         <h1>HISTORY!!!</h1>
         <div className="History div">
-          {sessions.map((session, index) => (
+          {(sessions ?? []).map((session, index) => (
             <div key={index} className="session-history-item">
               <h1>Session #{session.session_id} - {session.date}</h1>
-              {/* {session.exercise.map((exer: Exercises, index) => (
-                {exer.reps.map((rep: Repetitions, index) => (
-                  <p>Exercise: {exer.exercise_name} Rep Count {rep.rep_count} Valid {rep.valid}</p>
-                ))}
-              ))} */}
+              {(session.exercises ?? []).map((exer: Exercises, exerIndex: number) => (
+                <div key={exerIndex}>
+                  <h2>{exer.exercise_name}</h2>
+                  {(exer.repetitions ?? []).map((rep: Repetitions, repIndex: number) => (
+                    <p key={repIndex}>
+                      Rep Count: {rep.rep_count} | ROM: {rep.rom} | Valid: {rep.valid ? "✅" : "❌"}
+                    </p>
+                  ))}
+                </div>
+              ))}
             </div>
           ))}
         </div>
