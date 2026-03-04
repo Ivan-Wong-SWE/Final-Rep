@@ -24,6 +24,13 @@ export async function saveSession(userId: number, session: Sessions): Promise<vo
   if (!res.ok) {
     throw new Error(`Failed to save sessions: ${res.status}`)
   }
+}
 
-  
+export async function getExerciseList(userId: number): Promise<Exercises[]> {
+    const res = await fetch(`${BASE_URL}/api/exercises/${userId}}`)
+  if (!res.ok) {
+    throw new Error(`Failed to get exercise list: ${res.status}`)
+  }
+
+  return res.json();
 }
