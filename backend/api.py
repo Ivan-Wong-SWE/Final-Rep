@@ -54,4 +54,11 @@ async def save_session(user_id: int, session: sessions):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+# Api function to get all exercise list
+@app.get("/api/exercises/{user_id}")
+async def get_exercise_list(user_id: int):
+    try: 
+        return queries.get_exercise_list(user_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
