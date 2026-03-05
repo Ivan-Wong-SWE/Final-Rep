@@ -33,3 +33,8 @@ export interface FlatSessions {
   pause_duration: number;
   valid: boolean;
 }
+
+export interface ExerciseList {
+  exercise_id: number;
+  exercise_name: string;
+}
