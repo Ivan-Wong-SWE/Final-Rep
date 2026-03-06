@@ -1,4 +1,4 @@
-import { Repetitions, Exercises, Sessions } from "./types"
+import { Repetitions, Exercises, Sessions, ExerciseList } from "./types"
 const BASE_URL = "http://127.0.0.1:8000";
 
 export async function getSessionHistory(userId: number): Promise<Sessions[]> {
@@ -26,8 +26,8 @@ export async function saveSession(userId: number, session: Sessions): Promise<vo
   }
 }
 
-export async function getExerciseList(userId: number): Promise<Exercises[]> {
-    const res = await fetch(`${BASE_URL}/api/exercises/${userId}}`)
+export async function getExerciseList(userId: number): Promise<ExerciseList[]> {
+  const res = await fetch(`${BASE_URL}/api/exercises/${userId}`)
   if (!res.ok) {
     throw new Error(`Failed to get exercise list: ${res.status}`)
   }
