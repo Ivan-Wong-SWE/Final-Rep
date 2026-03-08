@@ -13,6 +13,7 @@ export function Exercises() {
     const userId = 1;
     getExerciseList(userId).then((data: ExerciseList[]) => {
       setExerciseList(data);
+      setLoading(false)
       console.log(data);
     }).catch(err => {
       console.log(err);
@@ -24,7 +25,7 @@ export function Exercises() {
   if (loading) {
     return (
       <div>
-        Loading Exrcises...
+        Loading Exercises...
       </div>
     )
   }
@@ -35,6 +36,13 @@ export function Exercises() {
       </Navbar>
       <div>
         <h1>Exercises!!!</h1>
+        <ul>
+          {(exerciseList ?? []).map((exercise, index) => (
+            <li key={index}>
+              {exercise.exercise_name}
+            </li>
+          ))}
+        </ul>
       </div>
     </>
   );
