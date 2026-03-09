@@ -5,6 +5,7 @@ import { DashboardRedirect } from './pages/dashboard_redirect';
 import { History } from './pages/history'
 import { Exercises } from './pages/exercises'
 import { Workout } from './pages/workout';
+import { ExerciseHistory } from './pages/exercise_history';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 
 function App() {
@@ -15,6 +16,7 @@ function App() {
           <Route path="history" element={<History />} />
           <Route path="exercises" element={<Exercises />} />
           <Route path="workout" element={<Workout />} />
+          <Route path="exercise_history/:exerciseName" element={<ExerciseHistory />} />
 
           <Route path="/" element={<DashboardRedirect />} />
           <Route path="" element={<DashboardRedirect />} />
