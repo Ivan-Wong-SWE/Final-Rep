@@ -3,6 +3,7 @@
 import Navbar from "../components/navbar";
 import { ExerciseList } from "../types";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { getExerciseList } from "../api_endpoint";
 
 export function Exercises() {
@@ -39,7 +40,7 @@ export function Exercises() {
         <ul>
           {(exerciseList ?? []).map((exercise, index) => (
             <li key={index}>
-              {exercise.exercise_name}
+              <Link to={`/exercise_history/${exercise.exercise_name}`} >{exercise.exercise_name}</Link>
             </li>
           ))}
         </ul>
