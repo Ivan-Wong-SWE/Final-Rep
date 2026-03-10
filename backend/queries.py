@@ -155,7 +155,7 @@ class SupabaseQueries:
     
 # if __name__ == "__main__":
 #     queries = SupabaseQueries()
-#     # df = queries.get_exercise_history(1, "Dip")
-#     # print(df)
+#     df = queries.get_exercise_history(1, "Dip")
+#     print(df)
 #     df = queries.get_exercise_list(2)
 #     print(df)

@@ -40,7 +40,7 @@ export function Exercises() {
         <ul>
           {(exerciseList ?? []).map((exercise, index) => (
             <li key={index}>
-              <Link to={`/exercise_history/${exercise.exercise_name}`} >{exercise.exercise_name}</Link>
+              <Link to={`/exercise_history/${exercise.exercise_name}`} state={{ exerciseId: exercise.exercise_id }}>{exercise.exercise_name}</Link>
             </li>
           ))}
         </ul>

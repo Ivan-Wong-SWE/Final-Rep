@@ -10,8 +10,8 @@ export async function getSessionHistory(userId: number): Promise<Sessions[]> {
   return res.json();
 }
 
-export async function getExerciseHistory(userId: number, exerciseId: number): Promise<Exercises[]> {
-  const res = await fetch(`${BASE_URL}/api/sessions/${userId}/exercise/${exerciseId}`)
+export async function getExerciseHistory(userId: number, exercise_name: string): Promise<Exercises[]> {
+  const res = await fetch(`${BASE_URL}/api/sessions/${userId}/exercise/${exercise_name}`)
   if (!res.ok) {
     throw new Error(`Failed to get exercise history: ${res.status}`)
   }
