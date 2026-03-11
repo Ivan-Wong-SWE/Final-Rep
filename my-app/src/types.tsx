@@ -38,3 +38,12 @@ export interface ExerciseList {
   exercise_id: number;
   exercise_name: string;
 }
+
+export interface RepData {
+  workout_date: number,
+  rep_count: number,
+  rom: number,
+  concentric_duration: number,
+  eccentric_duration: number,
+  is_valid: boolean
+}
