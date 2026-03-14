@@ -5,10 +5,19 @@ from supabase import create_client, Client
 from dotenv import load_dotenv
 from dataclasses import dataclass
 from queries import repetitions, exercises, sessions, SupabaseQueries
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
+
+# Initialize Limiter
+limiter = Limiter(key_func=lambda request: request.client.host)
 load_dotenv()
 
 app = FastAPI()
+
+# Register the error handler
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,
@@ -29,8 +38,9 @@ supabase: Client = create_client(url, key)
 queries = SupabaseQueries()
 
 # Api function to get all session history
+@limiter.limit("60/minute")
 @app.get("/api/sessions/{user_id}")
-async def get_session_history(user_id: int):
+async def get_session_history(request: Request, user_id: int):
     try: 
         # df = queries.get_session_history(user_id)
         return queries.get_session_history(user_id)
@@ -39,15 +49,18 @@ async def get_session_history(user_id: int):
 
 # Api function to get all exercise history
 @app.get("/api/sessions/{user_id}/exercise/{exercise_name}")
-async def get_exercise_history(user_id: int, exercise_name: str):
+@limiter.limit("60/minute")
+async def get_exercise_history(request: Request, user_id: int, exercise_name: str):
     try: 
         df = queries.get_exercise_history(user_id, exercise_name)
         return df.to_dicts()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+# Api function to save session
 @app.post("/api/sessions/{user_id}")
-async def save_session(user_id: int, session: sessions):
+@limiter.limit("60/minute")
+async def save_session(request: Request, user_id: int, session: sessions):
     try:
         queries.save_session(user_id, session)
         return {"message": "Session saved successfully"}
@@ -56,7 +69,8 @@ async def save_session(user_id: int, session: sessions):
 
 # Api function to get all exercise list
 @app.get("/api/exercises/{user_id}")
-async def get_exercise_list(user_id: int):
+@limiter.limit("60/minute")
+async def get_exercise_list(request: Request, user_id: int):
     try: 
         return queries.get_exercise_list(user_id)
     except Exception as e:
