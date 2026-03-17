@@ -8,6 +8,7 @@ export default function Navbar(props: { children?: ReactNode, colour?: string, t
     { label: 'History', href: '/history' },
     { label: 'Workout', href: '/workout' },
     { label: 'Exercises', href: '/exercises' },
+    { label: 'Login', href: '/login' },
   ]
 
   return (

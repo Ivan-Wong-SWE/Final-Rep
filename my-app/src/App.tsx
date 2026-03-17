@@ -1,5 +1,7 @@
 import React from 'react';
 import './App.css';
+// import { AuthUI } from './pages/login';
+import AuthUI from './pages/login';
 import { Dashboard } from './pages/dashboard';
 import { DashboardRedirect } from './pages/dashboard_redirect';
 import { History } from './pages/history'
@@ -12,6 +14,7 @@ function App() {
   return (
       <BrowserRouter>
         <Routes>
+          {/* <Route path="login" element={<AuthUI />}/> */}
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="history" element={<History />} />
           <Route path="exercises" element={<Exercises />} />
