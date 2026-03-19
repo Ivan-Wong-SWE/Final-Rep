@@ -14,7 +14,7 @@ function App() {
   return (
       <BrowserRouter>
         <Routes>
-          {/* <Route path="login" element={<AuthUI />}/> */}
+          <Route path="login" element={<AuthUI />}/>
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="history" element={<History />} />
           <Route path="exercises" element={<Exercises />} />
