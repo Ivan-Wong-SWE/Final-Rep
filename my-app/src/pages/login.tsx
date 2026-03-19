@@ -1,37 +1,37 @@
-"use client";
-
 import { useEffect } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { Auth } from "@supabase/auth-ui-react";
 import { ThemeSupa } from "@supabase/auth-ui-shared";
-import { useRouter } from "next/router";
+import { useNavigate } from "react-router-dom";
 
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_KEY!
-);
 
 const AuthUI = () => {
-  const router = useRouter();
+  const navigate = useNavigate();
+  const supabase = createClient(
+      process.env.REACT_APP_SUPABASE_URL!,
+      process.env.REACT_APP_SUPABASE_KEY!
+  );
+  console.log(process.env.REACT_APP_SUPABASE_URL);
+  console.log(process.env.REACT_APP_SUPABASE_KEY);
   useEffect(() => {
   const checkSession = async () => {
     const { data } = await supabase.auth.getSession();
         if (data.session) {
-          router.push("/dashboard");
+          navigate("/dashboard");
         }
     };
     checkSession();
-  }, [router]);
+  }, [navigate, supabase]);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_IN") {
-        router.push("/dashboard");
+        navigate("/dashboard");
       }
     });
 
     return () => subscription.unsubscribe(); // cleanup
-  }, [router]);
+  }, [navigate, supabase]);
 
   return (
     <div className="auth">
