@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from queries import repetitions, exercises, sessions, SupabaseQueries
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from pose_tracker import run_app
 
 
 # Initialize Limiter
@@ -76,3 +77,9 @@ async def get_exercise_list(request: Request, user_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+# Api function to call pose_tracker
+@app.post("/api/start-exercise-tracker")
+@limiter.limit("30/minute")
+async def start_exercise_tracker(mode: str, exercise_name: str):
+    result = run_app(mode, exercise)
+    return {"reps": result.rep_attempt}

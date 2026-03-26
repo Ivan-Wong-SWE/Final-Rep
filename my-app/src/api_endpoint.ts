@@ -34,3 +34,12 @@ export async function getExerciseList(userId: number): Promise<ExerciseList[]> {
 
   return res.json();
 }
+
+export async function startExerciseTracker(mode: string, exercise_name: string): Promise<any[]> {
+  const res = await fetch(`${BASE_URL}/api/start-exercise-tracker`)
+  if (!res.ok) {
+    throw new Error(`Failed to start exercise tracker`)
+  }
+
+  return res.json();
+}
