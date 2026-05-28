@@ -78,8 +78,8 @@ async def get_exercise_list(request: Request, user_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 # Api function to call pose_tracker
-@app.post("/api/start-exercise-tracker")
-@limiter.limit("30/minute")
-async def start_exercise_tracker(mode: str, exercise_name: str):
-    result = run_app(mode, exercise)
-    return {"reps": result.rep_attempt}
+# @app.post("/api/start-exercise-tracker")
+# @limiter.limit("30/minute")
+# async def start_exercise_tracker(mode: str, exercise_name: str):
+#     result = run_app(mode, exercise)
+#     return {"reps": result.rep_attempt}
