@@ -1,15 +1,9 @@
 import Navbar from "../components/navbar";
 import Modal from "../components/modal";
 import { useState } from "react";
-import DOMPurify from 'dompurify';
 
 export function Workout() {
   const [showExerciseList, setShowExerciseList] = useState(false);
-
-  // Example purify
-  const dirtyHTML = `<p>Hello world! <img src="x" onerror="alert('XSS!')"></p>`;
-  const cleanHTML = DOMPurify.sanitize(dirtyHTML);
-  console.log(cleanHTML);
   
   const containerStyle = {
     padding: '40px',
