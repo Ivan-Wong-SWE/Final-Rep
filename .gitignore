@@ -3,3 +3,28 @@ agents.md
 AGENTS.md
 .venv/
 backend/.venv/
+
+# ================================
+# Node / React
+# ================================
+node_modules/
+my-app/node_modules/
+dist/
+build/
+my-app/build/
+my-app/dist/
+debug.log
+
+# ================================
+# Python
+# ================================
+.env
+venv/
+.venv/
+pose_landmarker_lite.task
+pose_landmarker_full.task
+pose_landmarker_heavy.task
+__pycache__/exercise_rulebook.cpython-312.pyc
+__pycache__
+dip.mp4
+squat.mp4
