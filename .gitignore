@@ -1,3 +1,9 @@
+# Local agent instructions
+agents.md
+AGENTS.md
+.venv/
+backend/.venv/
+
 # ================================
 # Node / React
 # ================================
