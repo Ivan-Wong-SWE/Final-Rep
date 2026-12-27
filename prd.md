@@ -98,7 +98,11 @@ Streetlifters need a reliable way to log workouts and track progress, with dip a
 - Frontend changes include tests for affected components and user flows using the existing React test setup.
 - Video analysis, storage, and background processing changes include unit tests for failure and retry behavior, mocking external services where practical, plus integration checks for configured service boundaries.
 - Before a feature is complete, run its focused tests and relevant lint, type, and build checks. Record commands and results in its review summary. Run the full available suite before first release and after broad changes.
-- Add GitHub Actions CI early. On pull requests and pushes to the main integration branch, run backend lint/format checks, backend tests, migration checks, and frontend tests/build as those checks become available. Database integration checks may use an ephemeral PostgreSQL service with test-only credentials and data.
+- Add GitHub Actions CI early (`.github/workflows/ci.yaml`). On pull requests and pushes to `main`, run the pipeline jobs:
+  - `lint-and-type-check`: Python 3.12 with `uv`, `ruff check app tests`, `black --check --target-version py312 app tests`, and `mypy app`.
+  - `test`: offline Alembic migration check (`alembic upgrade head --sql`), `pytest` with `coverage`, and XML coverage report artifact upload.
+  - `build`: build the backend package (`python -m build`) after lint/type-check and tests pass, and upload `backend/dist`.
+  - Extend the workflow with ephemeral PostgreSQL/Redis integration checks and frontend tests/build as those checks become ready. All CI checks must pass before changes are merged to `main`.
 - Keep deployment automation separate from CI. Add CD after the hosting environment, secrets handling, migration rollout, and rollback process are decided. Deploy only after CI passes and use environment-managed credentials.
 - Defer Docker and container deployment files until the end of the first release, after the app, worker, and hosting topology are established. Docker is not required for local development or CI before then.
 
