@@ -1,13 +1,16 @@
 import os
 from collections.abc import Generator
+from typing import Annotated
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
-os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://test:test@127.0.0.1/test_only")
+os.environ.setdefault(
+    "DATABASE_URL", "postgresql+psycopg://test:test@127.0.0.1/test_only"
+)
 os.environ.setdefault("SUPABASE_URL", "https://project.example.test")
 
-import pytest
 import jwt
+import pytest
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
@@ -19,7 +22,6 @@ from starlette.requests import Request
 from app import db, security
 from app.config import Settings
 from app.main import create_app
-
 
 USER_ID = "0f2a6a17-a5cf-4e84-a635-33b201c01d4a"
 OTHER_USER_ID = "82e1b08f-4be8-4c8f-9e82-9e4ac86b702f"
@@ -54,7 +56,11 @@ def make_user_data_app():
 
 
 def test_supabase_jwt_is_verified_and_uuid_normalized(monkeypatch):
-    monkeypatch.setattr(security, "jwks_client", lambda: Mock(get_signing_key_from_jwt=Mock(return_value=Mock(key="test-key"))))
+    monkeypatch.setattr(
+        security,
+        "jwks_client",
+        lambda: Mock(get_signing_key_from_jwt=Mock(return_value=Mock(key="test-key"))),
+    )
     decoded = Mock(return_value={"sub": USER_ID})
     monkeypatch.setattr(security.jwt, "decode", decoded)
 
@@ -64,7 +70,13 @@ def test_supabase_jwt_is_verified_and_uuid_normalized(monkeypatch):
 
 
 def test_invalid_token_fails_authentication(monkeypatch):
-    monkeypatch.setattr(security, "jwks_client", lambda: Mock(get_signing_key_from_jwt=Mock(side_effect=jwt.InvalidTokenError())))
+    monkeypatch.setattr(
+        security,
+        "jwks_client",
+        lambda: Mock(
+            get_signing_key_from_jwt=Mock(side_effect=jwt.InvalidTokenError())
+        ),
+    )
     credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="bad")
 
     with pytest.raises(HTTPException) as error:
@@ -83,9 +95,13 @@ def test_user_data_endpoint_requires_a_bearer_token():
 
 
 def test_user_data_endpoint_rejects_an_invalid_bearer_token(monkeypatch):
-    monkeypatch.setattr(security, "verified_user_id", Mock(side_effect=jwt.InvalidTokenError("invalid")))
+    monkeypatch.setattr(
+        security, "verified_user_id", Mock(side_effect=jwt.InvalidTokenError("invalid"))
+    )
 
-    response = TestClient(make_user_data_app()).get(f"/users/{USER_ID}", headers={"Authorization": "Bearer invalid"})
+    response = TestClient(make_user_data_app()).get(
+        f"/users/{USER_ID}", headers={"Authorization": "Bearer invalid"}
+    )
 
     assert response.status_code == 401
 
@@ -93,7 +109,9 @@ def test_user_data_endpoint_rejects_an_invalid_bearer_token(monkeypatch):
 def test_user_data_endpoint_returns_only_the_authenticated_users_records(monkeypatch):
     monkeypatch.setattr(security, "verified_user_id", lambda _token: USER_ID)
 
-    response = TestClient(make_user_data_app()).get(f"/users/{USER_ID}", headers={"Authorization": "Bearer valid"})
+    response = TestClient(make_user_data_app()).get(
+        f"/users/{USER_ID}", headers={"Authorization": "Bearer valid"}
+    )
 
     assert response.status_code == 200
     assert response.json() == {"user_id": USER_ID, "records": ["private test record"]}
@@ -102,7 +120,9 @@ def test_user_data_endpoint_returns_only_the_authenticated_users_records(monkeyp
 def test_user_data_endpoint_hides_another_users_records(monkeypatch):
     monkeypatch.setattr(security, "verified_user_id", lambda _token: USER_ID)
 
-    response = TestClient(make_user_data_app()).get(f"/users/{OTHER_USER_ID}", headers={"Authorization": "Bearer valid"})
+    response = TestClient(make_user_data_app()).get(
+        f"/users/{OTHER_USER_ID}", headers={"Authorization": "Bearer valid"}
+    )
 
     assert response.status_code == 404
     assert "records" not in response.text
@@ -111,7 +131,9 @@ def test_user_data_endpoint_hides_another_users_records(monkeypatch):
 def test_user_data_endpoint_hides_malformed_user_ids(monkeypatch):
     monkeypatch.setattr(security, "verified_user_id", lambda _token: USER_ID)
 
-    response = TestClient(make_user_data_app()).get("/users/not-a-uuid", headers={"Authorization": "Bearer valid"})
+    response = TestClient(make_user_data_app()).get(
+        "/users/not-a-uuid", headers={"Authorization": "Bearer valid"}
+    )
 
     assert response.status_code == 404
     assert "records" not in response.text
@@ -165,12 +187,16 @@ def test_rls_setup_failure_stops_a_protected_test_endpoint(monkeypatch):
         yield from db.get_user_session(USER_ID)
 
     @test_app.get("/protected-test-data")
-    def read_protected_test_data(_session: Session = Depends(test_only_user_session)):
+    def read_protected_test_data(
+        _session: Annotated[Session, Depends(test_only_user_session)],
+    ):
         nonlocal endpoint_ran
         endpoint_ran = True
         return {"records": ["private test record"]}
 
-    response = TestClient(test_app, raise_server_exceptions=False).get("/protected-test-data")
+    response = TestClient(test_app, raise_server_exceptions=False).get(
+        "/protected-test-data"
+    )
 
     assert response.status_code == 500
     assert not endpoint_ran
@@ -184,10 +210,14 @@ def test_cors_allows_only_origins_configured_on_the_application():
         return {"ok": True}
 
     with TestClient(test_app) as client:
-        allowed = client.get("/cors-test", headers={"Origin": "https://gym.example.test"})
+        allowed = client.get(
+            "/cors-test", headers={"Origin": "https://gym.example.test"}
+        )
         denied = client.get("/cors-test", headers={"Origin": "https://outside.example"})
 
-    assert allowed.headers.get("access-control-allow-origin") == "https://gym.example.test"
+    assert (
+        allowed.headers.get("access-control-allow-origin") == "https://gym.example.test"
+    )
     assert "access-control-allow-origin" not in denied.headers
 
 
@@ -205,7 +235,10 @@ def test_settings_parse_explicit_origin_list():
         cors_allowed_origins="https://gym.example.test, https://staging.example.test/",
     )
 
-    assert configured.allowed_origins == ["https://gym.example.test", "https://staging.example.test"]
+    assert configured.allowed_origins == [
+        "https://gym.example.test",
+        "https://staging.example.test",
+    ]
 
 
 def make_request(headers=None):
@@ -214,7 +247,10 @@ def make_request(headers=None):
             "type": "http",
             "method": "GET",
             "path": "/",
-            "headers": [(key.lower().encode(), value.encode()) for key, value in (headers or {}).items()],
+            "headers": [
+                (key.lower().encode(), value.encode())
+                for key, value in (headers or {}).items()
+            ],
             "client": ("192.0.2.4", 1234),
             "server": ("test", 80),
             "scheme": "http",
@@ -231,7 +267,9 @@ def test_rate_limit_uses_authenticated_user_bucket(monkeypatch):
 
     import asyncio
 
-    asyncio.run(security.enforce_rate_limit(make_request({"Authorization": "Bearer token"})))
+    asyncio.run(
+        security.enforce_rate_limit(make_request({"Authorization": "Bearer token"}))
+    )
 
     assert evaluator.call_args.args[2] == f"rate:user:{USER_ID}"
 
@@ -276,27 +314,44 @@ def test_manual_rate_limit_probe_route_uses_the_application_limit(monkeypatch):
     assert limited.status_code == 429
 
 
-@pytest.mark.skipif(not TEST_DATABASE_URL, reason="Set TEST_DATABASE_URL to an isolated PostgreSQL test database")
-def test_rls_context_clears_after_commit_and_rollback_on_a_reused_connection(monkeypatch):
+@pytest.mark.skipif(
+    not TEST_DATABASE_URL,
+    reason="Set TEST_DATABASE_URL to an isolated PostgreSQL test database",
+)
+def test_rls_context_clears_after_commit_and_rollback_on_a_reused_connection(
+    monkeypatch,
+):
     engine = create_engine(TEST_DATABASE_URL, pool_size=1, max_overflow=0)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     monkeypatch.setattr(db, "SessionLocal", session_factory)
 
     def current_context():
         with engine.connect() as connection:
-            return connection.execute(text("SELECT current_setting('app.user_id', true)")).scalar_one_or_none()
+            return connection.execute(
+                text("SELECT current_setting('app.user_id', true)")
+            ).scalar_one_or_none()
 
     try:
         committed = db.get_user_session(USER_ID)
         committed_session = next(committed)
-        assert committed_session.execute(text("SELECT current_setting('app.user_id', true)")).scalar_one() == USER_ID
+        assert (
+            committed_session.execute(
+                text("SELECT current_setting('app.user_id', true)")
+            ).scalar_one()
+            == USER_ID
+        )
         with pytest.raises(StopIteration):
             next(committed)
         assert current_context() in (None, "")
 
         rolled_back = db.get_user_session(OTHER_USER_ID)
         rolled_back_session = next(rolled_back)
-        assert rolled_back_session.execute(text("SELECT current_setting('app.user_id', true)")).scalar_one() == OTHER_USER_ID
+        assert (
+            rolled_back_session.execute(
+                text("SELECT current_setting('app.user_id', true)")
+            ).scalar_one()
+            == OTHER_USER_ID
+        )
         with pytest.raises(RuntimeError, match="force rollback"):
             rolled_back.throw(RuntimeError("force rollback"))
         assert current_context() in (None, "")
@@ -304,16 +359,23 @@ def test_rls_context_clears_after_commit_and_rollback_on_a_reused_connection(mon
         engine.dispose()
 
 
-@pytest.mark.skipif(not REDIS_TEST_URL, reason="Set REDIS_TEST_URL to a disposable Redis instance")
+@pytest.mark.skipif(
+    not REDIS_TEST_URL, reason="Set REDIS_TEST_URL to a disposable Redis instance"
+)
 def test_redis_service_enforces_burst_capacity_and_refill():
     redis = Redis.from_url(REDIS_TEST_URL, decode_responses=True)
     key = f"test:rate:pytest:{uuid4()}"
     now = 1_800_000_000.0
 
     try:
-        burst_results = [redis.eval(security._BUCKET_SCRIPT, 1, key, 30, now, 10 / 60) for _ in range(30)]
+        burst_results = [
+            redis.eval(security._BUCKET_SCRIPT, 1, key, 30, now, 10 / 60)
+            for _ in range(30)
+        ]
         exhausted_result = redis.eval(security._BUCKET_SCRIPT, 1, key, 30, now, 10 / 60)
-        refilled_result = redis.eval(security._BUCKET_SCRIPT, 1, key, 30, now + 6, 10 / 60)
+        refilled_result = redis.eval(
+            security._BUCKET_SCRIPT, 1, key, 30, now + 6, 10 / 60
+        )
 
         assert burst_results == [1] * 30
         assert exhausted_result == 0
