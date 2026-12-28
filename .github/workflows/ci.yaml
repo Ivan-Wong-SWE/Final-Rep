@@ -1,0 +1,117 @@
+﻿name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-type-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pip install uv
+      - name: Install dependencies
+        run: |
+          uv sync --frozen --extra test
+          uv pip install ruff black mypy
+      - name: Lint with ruff
+        run: uv run ruff check app tests
+      - name: Check formatting with black
+        run: uv run black --check --target-version py312 app tests
+      - name: Type check with mypy
+        run: uv run mypy app
+
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: gym_tracker_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d gym_tracker_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    strategy:
+      matrix:
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          pip install uv
+          uv sync --frozen --extra test
+          uv pip install coverage
+      - name: Verify Alembic migrations (offline SQL)
+        env:
+          DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/testdb
+          SUPABASE_URL: https://your-project.supabase.co
+        run: uv run alembic upgrade head --sql
+      - name: Run tests
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://test:test@localhost:5432/gym_tracker_test
+          REDIS_TEST_URL: redis://localhost:6379/15
+        run: uv run coverage run -m pytest
+      - name: Report coverage
+        run: uv run coverage report
+      - name: Generate coverage XML
+        run: uv run coverage xml
+      - name: Upload coverage report
+        if: ${{ !env.ACT }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.python-version }}
+          path: backend/coverage.xml
+
+  build:
+    runs-on: ubuntu-latest
+    needs: [lint-and-type-check, test]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build package
+        run: |
+          pip install uv build
+          python -m build
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: backend/dist
