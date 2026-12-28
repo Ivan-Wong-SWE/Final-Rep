@@ -36,6 +36,29 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: gym_tracker_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d gym_tracker_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     strategy:
       matrix:
         python-version: ["3.12"]
@@ -55,7 +78,10 @@ jobs:
           DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/testdb
           SUPABASE_URL: https://your-project.supabase.co
         run: uv run alembic upgrade head --sql
-      - name: Run unit tests
+      - name: Run tests
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://test:test@localhost:5432/gym_tracker_test
+          REDIS_TEST_URL: redis://localhost:6379/15
         run: uv run coverage run -m pytest
       - name: Report coverage
         run: uv run coverage report
