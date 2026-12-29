@@ -1,6 +1,7 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.catalog import catalog_router
 from app.config import Settings, settings
 from app.security import enforce_rate_limit
 
@@ -14,6 +15,7 @@ def create_app(app_settings: Settings = settings) -> FastAPI:
         openapi_url=None,
         dependencies=[Depends(enforce_rate_limit)],
     )
+    application.include_router(catalog_router)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.allowed_origins,
