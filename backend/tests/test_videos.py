@@ -317,6 +317,7 @@ def test_quota_bucket_mapping():
     assert quota_bucket_for_exercise("dip") == "dip"
     assert quota_bucket_for_exercise("squat") == "squat"
     assert quota_bucket_for_exercise("bench-press") == "other"
+    assert quota_bucket_for_exercise("deadlift") == "other"
     assert quota_bucket_for_exercise("custom-ring-dip") == "other"
     assert QUOTA_BUCKET_BYTES == 2 * GB_BYTES
     assert TOTAL_QUOTA_BYTES == 10 * GB_BYTES
@@ -468,7 +469,7 @@ def test_unconfigured_storage_fails_closed_on_finalize(monkeypatch):
     not TEST_DATABASE_URL,
     reason="Set TEST_DATABASE_URL to an isolated PostgreSQL test database",
 )
-def test_video_rls_constraints_and_deadlift_exclusion(monkeypatch):
+def test_video_rls_constraints_and_deadlift_support(monkeypatch):
     storage = FakeStorage()
     queue = FakeQueue()
     app, engine, sf = _setup_pg_test_env(monkeypatch, storage=storage, queue=queue)
@@ -476,8 +477,8 @@ def test_video_rls_constraints_and_deadlift_exclusion(monkeypatch):
         _seed_workouts(sf)
         client = TestClient(app)
 
-        # Deadlift video capture is excluded in v1.
-        resp = client.post(
+        # Feature 8 enables deadlift video capture in the shared 'other' quota bucket.
+        deadlift_resp = client.post(
             "/videos/reservations",
             headers=BEARER,
             json={
@@ -488,7 +489,16 @@ def test_video_rls_constraints_and_deadlift_exclusion(monkeypatch):
                 "declared_bytes": 100_000,
             },
         )
-        assert resp.status_code == 422
+        assert deadlift_resp.status_code == 201
+        assert deadlift_resp.json()["video"]["quota_bucket"] == "other"
+        # Release deadlift reservation so subsequent quota assertions stay focused.
+        deadlift_vid_id = deadlift_resp.json()["video"]["id"]
+        assert (
+            client.post(
+                f"/videos/{deadlift_vid_id}/release", headers=BEARER
+            ).status_code
+            == 200
+        )
 
         # User A reserves dip video.
         r1 = client.post(

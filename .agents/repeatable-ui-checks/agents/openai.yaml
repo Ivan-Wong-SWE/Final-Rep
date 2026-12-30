@@ -1,0 +1,4 @@
+interface:
+  display_name: "Repeatable UI Checks"
+  short_description: "Run reproducible UI checks and capture evidence"
+  default_prompt: "Use $repeatable-ui-checks to verify this UI change with reproducible checks and screenshots."

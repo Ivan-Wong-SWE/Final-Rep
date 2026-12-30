@@ -1,0 +1,4 @@
+interface:
+  display_name: "Explain Design Choices"
+  short_description: "Summarize feature decisions in three points"
+  default_prompt: "Use $explain-design-choices to summarize this feature design."

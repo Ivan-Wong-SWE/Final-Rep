@@ -60,8 +60,8 @@ ALLOWED_VIDEO_CONTENT_TYPES: frozenset[str] = frozenset(
     }
 )
 
-# PRD: Deadlift has no video capture or pose-based form analysis in v1.
-VIDEO_EXCLUDED_SLUGS: frozenset[str] = frozenset({"deadlift"})
+# Feature 8 enables deadlift pose analysis; deadlift videos share the "other" bucket.
+VIDEO_EXCLUDED_SLUGS: frozenset[str] = frozenset()
 
 
 def quota_bucket_for_exercise(exercise_slug: str) -> str:

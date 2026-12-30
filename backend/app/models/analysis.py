@@ -48,7 +48,8 @@ class SetAnalysis(Base):
         UniqueConstraint("set_id", name="set_analyses_set_id_unique"),
         CheckConstraint(
             "exercise_slug IN "
-            "('muscle-up', 'pull-up-chin-up', 'dip', 'squat', 'bench-press')",
+            "('muscle-up', 'pull-up-chin-up', 'dip', 'squat', 'bench-press', "
+            "'deadlift')",
             name="set_analyses_exercise_slug_supported",
         ),
         CheckConstraint(

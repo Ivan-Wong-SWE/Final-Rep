@@ -90,7 +90,14 @@ def create_workout(
 ) -> WorkoutView:
     if payload.template_id is not None:
         template = session.execute(
-            select(WorkoutTemplate).where(WorkoutTemplate.id == payload.template_id)
+            select(WorkoutTemplate).where(
+                WorkoutTemplate.id == payload.template_id,
+                WorkoutTemplate.archived_at.is_(None),
+                (
+                    WorkoutTemplate.owner_id.is_(None)
+                    | (WorkoutTemplate.owner_id == UUID(user_id))
+                ),
+            )
         ).scalar_one_or_none()
         if template is None:
             raise HTTPException(status_code=404, detail="Not found")

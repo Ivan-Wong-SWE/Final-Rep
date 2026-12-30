@@ -449,6 +449,367 @@ def test_template_by_id_returns_404_for_unknown_and_malformed_ids(monkeypatch):
     assert [unknown.status_code, malformed.status_code] == [404, 404]
 
 
+def test_custom_template_endpoints_require_authentication():
+    client = TestClient(make_app())
+    template_id = "6f000001-0000-4000-8000-000000000001"
+    assert (
+        client.post(
+            "/templates",
+            json={
+                "name": "Push Day",
+                "exercises": [{"exercise_id": str(uuid4())}],
+            },
+        ).status_code
+        == 401
+    )
+    assert client.post(f"/templates/{template_id}/copy", json={}).status_code == 401
+    assert (
+        client.patch(f"/templates/{template_id}", json={"name": "Renamed"}).status_code
+        == 401
+    )
+    assert client.delete(f"/templates/{template_id}").status_code == 401
+
+
+def test_create_custom_template_persists_owner_and_ordered_exercises(monkeypatch):
+    test_app = make_catalog_app(monkeypatch)
+    dip = make_exercise(name="Dip", slug="dip")
+    squat = make_exercise(name="Squat", slug="squat")
+    fake = with_fake_session(test_app, FakeResult([dip, squat]))
+
+    response = TestClient(test_app).post(
+        "/templates",
+        headers=BEARER,
+        json={
+            "name": "  Lower/Upper  ",
+            "description": "  Custom block  ",
+            "exercises": [
+                {
+                    "exercise_id": str(dip.id),
+                    "default_sets": 4,
+                    "default_target_reps": 5,
+                    "default_target_rpes": [7, 8, 8, 9],
+                    "default_rest_seconds": 120,
+                },
+                {"exercise_id": str(squat.id), "default_sets": 3},
+            ],
+        },
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["name"] == "Lower/Upper"
+    assert payload["description"] == "Custom block"
+    assert payload["is_custom"] is True
+    assert payload["source_template_id"] is None
+    assert [e["position"] for e in payload["exercises"]] == [1, 2]
+    assert [e["name"] for e in payload["exercises"]] == ["Dip", "Squat"]
+    assert payload["exercises"][0]["default_rest_seconds"] == 120
+    assert fake.added[0].owner_id == UUID(USER_ID)
+
+
+def test_create_custom_template_rejects_bad_input_and_missing_exercise(monkeypatch):
+    test_app = make_catalog_app(monkeypatch)
+    with_fake_session(test_app, FakeResult([]))
+    client = TestClient(test_app)
+
+    empty_exercises = client.post(
+        "/templates",
+        headers=BEARER,
+        json={"name": "Bad", "exercises": []},
+    )
+    assert empty_exercises.status_code == 422
+
+    bad_rpe = client.post(
+        "/templates",
+        headers=BEARER,
+        json={
+            "name": "Bad RPE",
+            "exercises": [
+                {"exercise_id": str(uuid4()), "default_target_rpes": [11]},
+            ],
+        },
+    )
+    assert bad_rpe.status_code == 422
+
+    missing_exercise = client.post(
+        "/templates",
+        headers=BEARER,
+        json={
+            "name": "Hidden Exercise",
+            "exercises": [{"exercise_id": str(uuid4())}],
+        },
+    )
+    assert missing_exercise.status_code == 404
+
+
+def test_copy_template_creates_owned_copy_with_source_id(monkeypatch):
+    test_app = make_catalog_app(monkeypatch)
+    template, exercise, entry = make_template()
+    fake = with_fake_session(
+        test_app,
+        FakeResult([template]),
+        FakeResult([(entry, exercise)]),
+    )
+
+    response = TestClient(test_app).post(
+        f"/templates/{template.id}/copy",
+        headers=BEARER,
+        json={"name": "My MPDS"},
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["name"] == "My MPDS"
+    assert payload["description"] == template.description
+    assert payload["is_custom"] is True
+    assert payload["source_template_id"] == str(template.id)
+    assert payload["id"] != str(template.id)
+    assert payload["exercises"][0]["name"] == "Dip"
+    assert fake.added[0].owner_id == UUID(USER_ID)
+
+
+def test_update_template_updates_fields_and_replaces_exercises(monkeypatch):
+    test_app = make_catalog_app(monkeypatch)
+    squat = make_exercise(name="Squat", slug="squat")
+    custom = WorkoutTemplate(
+        id=uuid4(),
+        name="Old Name",
+        description="Old desc",
+        owner_id=UUID(USER_ID),
+    )
+    with_fake_session(
+        test_app,
+        FakeResult([custom]),
+        FakeResult([squat]),
+        FakeResult([]),
+    )
+
+    response = TestClient(test_app).patch(
+        f"/templates/{custom.id}",
+        headers=BEARER,
+        json={
+            "name": "New Name",
+            "description": None,
+            "exercises": [{"exercise_id": str(squat.id), "default_sets": 5}],
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["name"] == "New Name"
+    assert payload["description"] is None
+    assert [e["name"] for e in payload["exercises"]] == ["Squat"]
+    assert payload["exercises"][0]["default_sets"] == 5
+
+    # Reject empty/null updates.
+    client = TestClient(test_app)
+    assert (
+        client.patch(f"/templates/{custom.id}", headers=BEARER, json={}).status_code
+        == 422
+    )
+    assert (
+        client.patch(
+            f"/templates/{custom.id}", headers=BEARER, json={"name": None}
+        ).status_code
+        == 422
+    )
+
+
+def test_update_and_delete_template_reject_system_and_other_user(monkeypatch):
+    test_app = make_catalog_app(monkeypatch)
+    system, _exercise, _entry = make_template()
+    other = WorkoutTemplate(
+        id=uuid4(),
+        name="Other",
+        owner_id=UUID(OTHER_USER_ID),
+    )
+    with_fake_session(
+        test_app,
+        FakeResult([system]),
+        FakeResult([system]),
+        FakeResult([other]),
+        FakeResult([other]),
+    )
+    client = TestClient(test_app)
+
+    assert (
+        client.patch(
+            f"/templates/{system.id}", headers=BEARER, json={"name": "Hack"}
+        ).status_code
+        == 404
+    )
+    assert client.delete(f"/templates/{system.id}", headers=BEARER).status_code == 404
+    assert (
+        client.patch(
+            f"/templates/{other.id}", headers=BEARER, json={"name": "Steal"}
+        ).status_code
+        == 404
+    )
+    assert client.delete(f"/templates/{other.id}", headers=BEARER).status_code == 404
+
+
+def test_delete_template_archives_owned_custom_template(monkeypatch):
+    test_app = make_catalog_app(monkeypatch)
+    custom = WorkoutTemplate(
+        id=uuid4(),
+        name="Mine",
+        owner_id=UUID(USER_ID),
+    )
+    with_fake_session(test_app, FakeResult([custom]))
+
+    response = TestClient(test_app).delete(f"/templates/{custom.id}", headers=BEARER)
+
+    assert response.status_code == 204
+    assert custom.archived_at is not None
+
+
+@pytest.mark.skipif(
+    not TEST_DATABASE_URL,
+    reason="Set TEST_DATABASE_URL to an isolated PostgreSQL test database",
+)
+def test_rls_isolates_custom_templates_and_keeps_system_immutable(monkeypatch):
+    from alembic.config import Config
+    from sqlalchemy.exc import IntegrityError, ProgrammingError
+
+    import app.config as app_config
+    from alembic import command
+
+    monkeypatch.setattr(app_config.settings, "database_url", TEST_DATABASE_URL)
+    command.upgrade(Config("alembic.ini"), "head")
+
+    engine = create_engine(TEST_DATABASE_URL, pool_size=3, max_overflow=0)
+    monkeypatch.setattr(
+        db,
+        "SessionLocal",
+        sessionmaker(bind=engine, autoflush=False, autocommit=False),
+    )
+
+    setup = engine.connect()
+    setup.execute(
+        text(
+            "DO $$ BEGIN "
+            "CREATE ROLE custom_template_rls_tester; "
+            "EXCEPTION WHEN duplicate_object THEN NULL; "
+            "END $$"
+        )
+    )
+    setup.execute(
+        text(
+            "GRANT SELECT ON exercises TO custom_template_rls_tester; "
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON "
+            "workout_templates, workout_template_exercises "
+            "TO custom_template_rls_tester"
+        )
+    )
+    setup.commit()
+    setup.close()
+
+    dip_id = UUID("5f000003-0000-4000-8000-000000000003")
+    mpds_id = UUID("6f000001-0000-4000-8000-000000000001")
+    custom_id = uuid4()
+
+    try:
+        # User A creates a custom template and one entry.
+        user_a = db.get_user_session(USER_ID)
+        session_a = next(user_a)
+        session_a.execute(text("SET LOCAL ROLE custom_template_rls_tester"))
+        session_a.add(
+            WorkoutTemplate(
+                id=custom_id,
+                name="User A Program",
+                owner_id=UUID(USER_ID),
+                source_template_id=mpds_id,
+            )
+        )
+        session_a.flush()
+        session_a.add(
+            WorkoutTemplateExercise(
+                template_id=custom_id,
+                exercise_id=dip_id,
+                position=1,
+                default_sets=3,
+                default_target_reps=8,
+                default_rest_seconds=90,
+            )
+        )
+        with pytest.raises(StopIteration):
+            next(user_a)
+
+        # User B sees MPDS but not User A's custom template or its entries.
+        user_b = db.get_user_session(OTHER_USER_ID)
+        session_b = next(user_b)
+        session_b.execute(text("SET LOCAL ROLE custom_template_rls_tester"))
+        visible_ids = {
+            row.id for row in session_b.execute(select(WorkoutTemplate)).scalars().all()
+        }
+        assert mpds_id in visible_ids
+        assert custom_id not in visible_ids
+        b_entries = (
+            session_b.execute(
+                select(WorkoutTemplateExercise).where(
+                    WorkoutTemplateExercise.template_id == custom_id
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert b_entries == []
+
+        # User B cannot insert an entry into User A's template or the system template.
+        session_b.add(
+            WorkoutTemplateExercise(
+                template_id=custom_id,
+                exercise_id=dip_id,
+                position=2,
+            )
+        )
+        with pytest.raises(ProgrammingError):
+            session_b.flush()
+        user_b.close()
+
+        # System template cannot be updated by a user.
+        user_a_sys = db.get_user_session(USER_ID)
+        session_sys = next(user_a_sys)
+        session_sys.execute(text("SET LOCAL ROLE custom_template_rls_tester"))
+        updated = session_sys.execute(
+            text("UPDATE workout_templates SET name = 'Tampered' WHERE id = :tid"),
+            {"tid": mpds_id},
+        )
+        assert updated.rowcount == 0
+        user_a_sys.close()
+
+        # CHECK constraint rejects non-positive default_sets.
+        user_a_chk = db.get_user_session(USER_ID)
+        session_chk = next(user_a_chk)
+        session_chk.execute(text("SET LOCAL ROLE custom_template_rls_tester"))
+        session_chk.add(
+            WorkoutTemplateExercise(
+                template_id=custom_id,
+                exercise_id=dip_id,
+                position=2,
+                default_sets=0,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            session_chk.flush()
+        user_a_chk.close()
+    finally:
+        cleanup = engine.connect()
+        cleanup.execute(
+            text("DELETE FROM workout_templates WHERE owner_id = :owner_id"),
+            {"owner_id": USER_ID},
+        )
+        cleanup.execute(
+            text(
+                "DO $$ BEGIN DROP ROLE custom_template_rls_tester; "
+                "EXCEPTION WHEN OTHERS THEN NULL; END $$"
+            )
+        )
+        cleanup.commit()
+        cleanup.close()
+        engine.dispose()
+
+
 @pytest.mark.skipif(
     not TEST_DATABASE_URL,
     reason="Set TEST_DATABASE_URL to an isolated PostgreSQL test database",
