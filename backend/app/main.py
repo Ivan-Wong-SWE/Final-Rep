@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.analysis import analysis_router
 from app.catalog import catalog_router
 from app.config import Settings, settings
+from app.one_rm import one_rm_router
 from app.security import enforce_rate_limit
 from app.videos import video_router
 from app.workouts import workout_router
@@ -22,6 +23,7 @@ def create_app(app_settings: Settings = settings) -> FastAPI:
     application.include_router(workout_router)
     application.include_router(analysis_router)
     application.include_router(video_router)
+    application.include_router(one_rm_router)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.allowed_origins,
