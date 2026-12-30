@@ -60,6 +60,7 @@ class WorkoutSet(Base):
             ondelete="CASCADE",
             name="workout_sets_workout_owner_fk",
         ),
+        UniqueConstraint("id", "owner_id", name="workout_sets_id_owner_unique"),
         UniqueConstraint(
             "workout_id", "position", name="workout_sets_workout_position_unique"
         ),

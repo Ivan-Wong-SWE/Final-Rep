@@ -28,13 +28,13 @@ Streetlifters need a reliable way to log workouts and track progress, with dip a
 - A configurable default rest timer supports per-exercise overrides. It starts after each set and can be skipped or adjusted in 30-second increments.
 - Users can retrieve and review workout history.
 
-### Dip analysis
+### Exercise analysis
 
-- Dip analysis is optional. Users can record live video or upload a video for analysis.
-- Each dip set has its own analysis status enum: `available` (valid analysis), `unavailable` (invalid or unreliable analysis), or `manual` (all analysis values for that set were entered manually).
-- An unavailable status includes an explanation. It does not discard the workout or other valid set results.
-- Analysis focuses on primary and secondary joint angles and vertical hip travel. Rep speed/velocity tracking is optional.
-- Manual entry supports all listed analysis fields: rep count, ROM-pass count, set weight, RPE, elbow and shoulder angles, vertical hip travel, rep speed, and form feedback. Users enter weight, RPE, and rep count as workout values.
+- Movement analysis is optional and supports muscle up, pull-up/chin-up, dip, squat, and bench press using FinalRep and IPF rulebooks. Users can record live video or upload a video for analysis.
+- Each supported set has its own analysis status enum: `available` (valid analysis), `unavailable` (invalid or unreliable analysis), or `manual` (all analysis values for that set were entered manually), plus an `include_in_progress` flag to include or exclude entries when plotting progress graphs.
+- An unavailable status includes both a reason code and a human-readable explanation (for example, missing required joints or model confidence below threshold). It is excluded from progress calculations and does not discard the workout or other valid set results.
+- Analysis focuses on primary and secondary joint angles, with vertical hip travel required for pull-up/chin-up and dip. Rep speed/velocity tracking is optional.
+- Manual entry supports the listed analysis fields in the same analysis table, using `status = manual` and an explicit progress-inclusion flag. Users enter weight, RPE, and rep count as workout values.
 - Only analysis-validated reps count as valid reps. Manually entered values do not establish rep validity.
 - Users can exclude manual data from progress calculations, including ML and 1RM calculations.
 - On analysis failure or timeout, retain the workout and video. Users can retry, delete, or enter manual analysis.
@@ -55,11 +55,10 @@ Streetlifters need a reliable way to log workouts and track progress, with dip a
 
 ## Excluded from first release
 
-- Pose analysis for bench and deadlift. Their 1RM calculations remain in the first release, but neither movement receives video capture or pose-based form analysis.
+- Pose analysis for deadlift. Deadlift 1RM calculations remain in the first release, without video capture or pose-based form analysis.
 - Custom program templates and template editing or copying.
 - Progression rules; require separate explicit confirmation before adding them.
 - ML-based analysis and progression recommendations. Preserve the manual-data exclusion choice for future ML.
-- Pose analysis for movements beyond dip until the dip workflow is established. This includes bench and deadlift; their 1RM estimates remain in scope as described above.
 
 ## User stories
 
@@ -112,8 +111,8 @@ Streetlifters need a reliable way to log workouts and track progress, with dip a
 2. Authentication, ownership enforcement, RLS context, rate limits, and API security controls.
 3. Exercise catalog, custom exercises, and premade templates.
 4. Workout sessions, set logging, timers, and history.
-5. Dip analysis and saved per-set results.
-6. Video capture/storage quotas, asynchronous processing, retry/delete, and manual entry. Break this into small reviewed changes.
+5. Per-set exercise analysis (muscle up, pull-up/chin-up, dip, squat, and bench press using FinalRep/IPF rulebooks), saved results, status/progress-inclusion flags, and manual/unavailable handling.
+6. Video capture/storage quotas, asynchronous processing, and retry/delete workflows. Break this into small reviewed changes.
 7. 1RM estimates.
 8. Later release: additional movement pose rules, then custom programs. Progression remains separately gated.
 9. Release packaging: add Docker/container configuration if required by the selected hosting platform, then finalize deployment automation and release checks.
