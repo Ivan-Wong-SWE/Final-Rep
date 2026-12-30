@@ -111,6 +111,7 @@ jobs:
           pip install uv build
           python -m build
       - name: Upload build artifacts
+        if: ${{ !env.ACT }}
         uses: actions/upload-artifact@v4
         with:
           name: dist
