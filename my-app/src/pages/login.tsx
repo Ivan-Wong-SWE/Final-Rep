@@ -11,8 +11,6 @@ const AuthUI = () => {
       process.env.REACT_APP_SUPABASE_URL!,
       process.env.REACT_APP_SUPABASE_KEY!
   );
-  console.log(process.env.REACT_APP_SUPABASE_URL);
-  console.log(process.env.REACT_APP_SUPABASE_KEY);
   useEffect(() => {
   const checkSession = async () => {
     const { data } = await supabase.auth.getSession();

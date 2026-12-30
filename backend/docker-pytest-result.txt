@@ -1,0 +1,66 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-8.4.2, pluggy-1.7.0 -- /mnt/c/Users/ivanw/Desktop/UNSW COMPSCI/Final-Rep/backend/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /mnt/c/Users/ivanw/Desktop/UNSW COMPSCI/Final-Rep/backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 46 items
+
+tests/test_exercises.py::test_exercises_list_requires_a_bearer_token PASSED [  2%]
+tests/test_exercises.py::test_exercises_list_rejects_an_invalid_bearer_token PASSED [  4%]
+tests/test_exercises.py::test_exercises_list_returns_seeded_and_own_custom_exercises PASSED [  6%]
+tests/test_exercises.py::test_exercises_list_never_shows_another_users_custom_exercise PASSED [  8%]
+tests/test_exercises.py::test_create_custom_exercise_for_calisthenics PASSED [ 10%]
+tests/test_exercises.py::test_create_custom_exercise_for_weights PASSED  [ 13%]
+tests/test_exercises.py::test_create_custom_exercise_rejects_invalid_load_model PASSED [ 15%]
+tests/test_exercises.py::test_create_custom_exercise_rejects_blank_and_overlong_names PASSED [ 17%]
+tests/test_exercises.py::test_create_custom_exercise_rejects_a_duplicate_name PASSED [ 19%]
+tests/test_exercises.py::test_create_custom_exercise_requires_a_bearer_token PASSED [ 21%]
+tests/test_exercises.py::test_update_exercise_rejects_another_users_exercise PASSED [ 23%]
+tests/test_exercises.py::test_archived_exercise_cannot_be_updated PASSED [ 26%]
+tests/test_exercises.py::test_update_exercise_rejects_a_system_exercise PASSED [ 28%]
+tests/test_exercises.py::test_update_exercise_rejects_malformed_ids PASSED [ 30%]
+tests/test_exercises.py::test_update_exercise_requires_at_least_one_field PASSED [ 32%]
+tests/test_exercises.py::test_update_exercise_renames_own_exercise PASSED [ 34%]
+tests/test_exercises.py::test_update_exercise_rejects_renaming_onto_an_existing_name PASSED [ 36%]
+tests/test_exercises.py::test_delete_exercise_archives_own_custom_exercise PASSED [ 39%]
+tests/test_exercises.py::test_delete_exercise_rejects_another_users_exercise PASSED [ 41%]
+tests/test_exercises.py::test_delete_exercise_rejects_a_system_exercise PASSED [ 43%]
+tests/test_exercises.py::test_delete_exercise_requires_a_bearer_token PASSED [ 45%]
+tests/test_exercises.py::test_templates_list_requires_a_bearer_token PASSED [ 47%]
+tests/test_exercises.py::test_templates_list_returns_read_only_templates_in_order PASSED [ 50%]
+tests/test_exercises.py::test_template_by_id_returns_ordered_exercises PASSED [ 52%]
+tests/test_exercises.py::test_template_by_id_returns_404_for_unknown_and_malformed_ids PASSED [ 54%]
+tests/test_exercises.py::test_rls_isolates_custom_exercises_between_two_users PASSED [ 56%]
+tests/test_security.py::test_supabase_jwt_is_verified_and_uuid_normalized PASSED [ 58%]
+tests/test_security.py::test_invalid_token_fails_authentication PASSED   [ 60%]
+tests/test_security.py::test_user_data_endpoint_requires_a_bearer_token PASSED [ 63%]
+tests/test_security.py::test_user_data_endpoint_rejects_an_invalid_bearer_token PASSED [ 65%]
+tests/test_security.py::test_user_data_endpoint_returns_only_the_authenticated_users_records PASSED [ 67%]
+tests/test_security.py::test_user_data_endpoint_hides_another_users_records PASSED [ 69%]
+tests/test_security.py::test_user_data_endpoint_hides_malformed_user_ids PASSED [ 71%]
+tests/test_security.py::test_ownership_rejects_other_user PASSED         [ 73%]
+tests/test_security.py::test_ownership_rejects_invalid_user_id PASSED    [ 76%]
+tests/test_security.py::test_rls_context_is_parameterized_and_transaction_local PASSED [ 78%]
+tests/test_security.py::test_rls_setup_failure_stops_a_protected_test_endpoint PASSED [ 80%]
+tests/test_security.py::test_cors_allows_only_origins_configured_on_the_application PASSED [ 82%]
+tests/test_security.py::test_interactive_api_documentation_and_schema_are_disabled PASSED [ 84%]
+tests/test_security.py::test_settings_parse_explicit_origin_list PASSED  [ 86%]
+tests/test_security.py::test_rate_limit_uses_authenticated_user_bucket PASSED [ 89%]
+tests/test_security.py::test_rate_limit_uses_ip_and_returns_429_when_empty PASSED [ 91%]
+tests/test_security.py::test_rate_limit_fails_closed_when_redis_is_down PASSED [ 93%]
+tests/test_security.py::test_manual_rate_limit_probe_route_uses_the_application_limit PASSED [ 95%]
+tests/test_security.py::test_rls_context_clears_after_commit_and_rollback_on_a_reused_connection PASSED [ 97%]
+tests/test_security.py::test_redis_service_enforces_burst_capacity_and_refill PASSED [100%]
+
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /mnt/c/Users/ivanw/Desktop/UNSW COMPSCI/Final-Rep/backend/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_exercises.py::test_rls_isolates_custom_exercises_between_two_users
+  /mnt/c/Users/ivanw/Desktop/UNSW COMPSCI/Final-Rep/backend/.venv/lib/python3.12/site-packages/alembic/config.py:604: DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting on spaces, commas, and colons for prepend_sys_path.  Consider adding path_separator=os to Alembic config.
+    util.warn_deprecated(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 46 passed, 2 warnings in 10.31s ========================
