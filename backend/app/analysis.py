@@ -198,6 +198,8 @@ class RepMeasurementInput(BaseModel):
     chest_pause_detected: bool | None = None
     bench_contact_maintained: bool | None = None
     no_downward_motion: bool | None = None
+    shoulders_back_at_lockout: bool | None = None
+    hitching_detected: bool | None = None
 
 
 class EvaluateAnalysisRequest(BaseModel):

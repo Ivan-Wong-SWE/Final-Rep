@@ -366,9 +366,56 @@ def test_evaluate_low_confidence_and_empty_reps_are_unavailable():
     assert empty.unavailable_reason == "insufficient_frames"
 
 
+def test_evaluate_deadlift_ipf_from_floor_and_rule_failures():
+    valid = evaluate_set_analysis(
+        "deadlift",
+        [
+            RepMeasurement(
+                start_primary_angle_deg=Decimal(70),
+                bottom_primary_angle_deg=Decimal(68),
+                end_primary_angle_deg=Decimal(176),
+                secondary_angle_deg=Decimal(174),
+                shoulders_back_at_lockout=True,
+                hitching_detected=False,
+                no_downward_motion=True,
+                confidence=Decimal("0.93"),
+            )
+        ],
+    )
+    assert valid.status == AnalysisStatus.available
+    assert valid.include_in_progress is True
+    assert valid.validated_reps == 1
+    assert valid.rom_passed_reps == 1
+    assert valid.rule_checks["rulebook"] == "IPF"
+    assert valid.rule_checks["reps"][0]["start_from_floor"] is True
+    assert valid.rule_checks["reps"][0]["start_lockout"] is None
+
+    failed = evaluate_set_analysis(
+        "deadlift",
+        [
+            RepMeasurement(
+                start_primary_angle_deg=Decimal(72),
+                bottom_primary_angle_deg=Decimal(70),
+                end_primary_angle_deg=Decimal(158),
+                secondary_angle_deg=Decimal(165),
+                shoulders_back_at_lockout=False,
+                hitching_detected=True,
+                no_downward_motion=False,
+            )
+        ],
+    )
+    assert failed.status == AnalysisStatus.available
+    assert failed.validated_reps == 0
+    assert failed.feedback is not None
+    assert "not locked out" in failed.feedback
+    assert "shoulders not pulled back" in failed.feedback
+    assert "hitching" in failed.feedback
+    assert "downward bar motion" in failed.feedback
+
+
 def test_evaluate_rejects_unsupported_exercise():
     with pytest.raises(ValueError, match="Unsupported exercise"):
-        evaluate_set_analysis("deadlift", [])
+        evaluate_set_analysis("overhead-press", [])
 
 
 # --- API endpoint tests ---
@@ -509,17 +556,49 @@ def test_upsert_rejects_bad_status_payloads_and_unsupported_exercise(monkeypatch
     )
     assert manual_with_validated.status_code == 422
 
-    deadlift_app, _ = make_app(
+    ohp_id = UUID("5f000099-0000-4000-8000-000000000099")
+    unsupported_app, _ = make_app(
         monkeypatch,
-        FakeResult([make_set(exercise_id=DEADLIFT_ID, exercise_name="Deadlift")]),
-        FakeResult([make_exercise("deadlift", DEADLIFT_ID, LoadModel.weights)]),
+        FakeResult([make_set(exercise_id=ohp_id, exercise_name="Overhead Press")]),
+        FakeResult([make_exercise("overhead-press", ohp_id, LoadModel.weights)]),
     )
-    unsupported = TestClient(deadlift_app).put(
+    unsupported = TestClient(unsupported_app).put(
         f"/workouts/{WORKOUT_ID}/sets/{SET_ID}/analysis",
         headers=BEARER,
         json={"status": "manual"},
     )
     assert unsupported.status_code == 422
+
+
+def test_evaluate_endpoint_supports_deadlift(monkeypatch):
+    deadlift_app, _ = make_app(
+        monkeypatch,
+        FakeResult([make_set(exercise_id=DEADLIFT_ID, exercise_name="Deadlift")]),
+        FakeResult([make_exercise("deadlift", DEADLIFT_ID, LoadModel.weights)]),
+        FakeResult([]),
+    )
+    resp = TestClient(deadlift_app).post(
+        f"/workouts/{WORKOUT_ID}/sets/{SET_ID}/analysis/evaluate",
+        headers=BEARER,
+        json={
+            "confidence": 0.91,
+            "reps": [
+                {
+                    "start_primary_angle_deg": 72,
+                    "bottom_primary_angle_deg": 70,
+                    "end_primary_angle_deg": 176,
+                    "secondary_angle_deg": 174,
+                    "shoulders_back_at_lockout": True,
+                    "hitching_detected": False,
+                    "no_downward_motion": True,
+                }
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.json()["exercise_slug"] == "deadlift"
+    assert resp.json()["status"] == "available"
+    assert resp.json()["validated_reps"] == 1
 
 
 def test_patch_analysis_toggles_progress_and_blocks_invalid_transitions(monkeypatch):
@@ -739,6 +818,16 @@ def test_set_analysis_rls_fk_and_check_constraints(monkeypatch):
         with pytest.raises(IntegrityError):
             session_bad.flush()
         user_a_bad.close()
+
+        # Check constraint allows deadlift after migration 0006.
+        user_a_deadlift = db.get_user_session(USER_ID)
+        session_dl = next(user_a_deadlift)
+        session_dl.execute(text("SET LOCAL ROLE set_analysis_rls_tester"))
+        row_dl = session_dl.execute(select(SetAnalysis)).scalar_one()
+        row_dl.exercise_slug = "deadlift"
+        session_dl.flush()
+        with pytest.raises(StopIteration):
+            next(user_a_deadlift)
 
         # User A can delete own analysis row without deleting workout set.
         user_a_del = db.get_user_session(USER_ID)

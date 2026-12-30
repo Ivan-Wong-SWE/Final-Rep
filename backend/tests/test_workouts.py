@@ -20,6 +20,7 @@ from app import db, security
 from app.config import Settings
 from app.main import create_app
 from app.models.exercise import Exercise, LoadModel
+from app.models.template import WorkoutTemplate
 from app.models.workout import WorkoutSession, WorkoutSet
 from app.workouts import user_session
 
@@ -143,6 +144,26 @@ def test_create_workout_returns_404_for_unknown_template(monkeypatch):
     )
 
     assert response.status_code == 404
+
+
+def test_create_workout_allows_owned_active_custom_template(monkeypatch):
+    template_id = UUID("6f000001-0000-4000-8000-000000000099")
+    owned_template = WorkoutTemplate(
+        id=template_id,
+        name="My Block",
+        owner_id=UUID(USER_ID),
+    )
+    app, fake = make_app(monkeypatch, FakeResult([owned_template]))
+
+    response = TestClient(app).post(
+        "/workouts",
+        headers=BEARER,
+        json={"template_id": str(template_id)},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["template_id"] == str(template_id)
+    assert fake.added[0].template_id == template_id
 
 
 def test_workout_history_returns_only_rows_visible_in_rls_scope(monkeypatch):

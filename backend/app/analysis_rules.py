@@ -13,6 +13,7 @@ SUPPORTED_ANALYSIS_SLUGS: frozenset[str] = frozenset(
         "dip",
         "squat",
         "bench-press",
+        "deadlift",
     }
 )
 
@@ -77,6 +78,13 @@ RULE_SPECS: dict[str, ExerciseRuleSpec] = {
         min_rom_deg=Decimal("70.00"),
         hip_travel_required=False,
     ),
+    "deadlift": ExerciseRuleSpec(
+        rulebook="IPF",
+        primary_joint="hip",
+        secondary_joint="knee",
+        min_rom_deg=Decimal("70.00"),
+        hip_travel_required=False,
+    ),
 }
 
 
@@ -99,6 +107,8 @@ class RepMeasurement:
     chest_pause_detected: bool | None = None
     bench_contact_maintained: bool | None = None
     no_downward_motion: bool | None = None
+    shoulders_back_at_lockout: bool | None = None
+    hitching_detected: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -158,18 +168,49 @@ def _evaluate_rep_rules(
     assert rep.bottom_primary_angle_deg is not None
     assert rep.end_primary_angle_deg is not None
 
+    if exercise_slug == "deadlift":
+        # IPF deadlifts begin from the floor, so lockout is required only at finish.
+        rom_deg = abs(rep.end_primary_angle_deg - rep.bottom_primary_angle_deg)
+        rom_passed = rom_deg >= spec.min_rom_deg
+        end_lockout = rep.end_primary_angle_deg >= LOCKOUT_MIN_DEG
+        shoulders_back_ok = rep.shoulders_back_at_lockout is True
+        no_hitching_ok = rep.hitching_detected is not True
+        no_downward_ok = rep.no_downward_motion is not False
+        checks: dict[str, Any] = {
+            "rom_deg": float(rom_deg),
+            "rom_passed": rom_passed,
+            "start_lockout": None,
+            "start_from_floor": True,
+            "end_lockout": end_lockout,
+            "shoulders_back_at_lockout": shoulders_back_ok,
+            "no_hitching": no_hitching_ok,
+            "no_downward_motion": no_downward_ok,
+        }
+        failures: list[str] = []
+        if not rom_passed:
+            failures.append(f"ROM below {spec.min_rom_deg} degrees")
+        if not end_lockout:
+            failures.append(f"finish {spec.primary_joint} angle not locked out")
+        if not shoulders_back_ok:
+            failures.append("shoulders not pulled back at lockout")
+        if not no_hitching_ok:
+            failures.append("hitching or thigh support detected")
+        if not no_downward_ok:
+            failures.append("downward bar motion detected before completion")
+        return rom_passed, not failures, checks, failures
+
     rom_deg = abs(rep.start_primary_angle_deg - rep.bottom_primary_angle_deg)
     rom_passed = rom_deg >= spec.min_rom_deg
     start_lockout = rep.start_primary_angle_deg >= LOCKOUT_MIN_DEG
     end_lockout = rep.end_primary_angle_deg >= LOCKOUT_MIN_DEG
 
-    checks: dict[str, Any] = {
+    checks = {
         "rom_deg": float(rom_deg),
         "rom_passed": rom_passed,
         "start_lockout": start_lockout,
         "end_lockout": end_lockout,
     }
-    failures: list[str] = []
+    failures = []
     if not start_lockout:
         failures.append(f"start {spec.primary_joint} angle not locked out")
     if not rom_passed:
