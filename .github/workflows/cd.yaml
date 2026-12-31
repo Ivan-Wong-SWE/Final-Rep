@@ -1,0 +1,299 @@
+name: CD
+
+# Deployment automation is intentionally separate from CI (.github/workflows/ci.yaml).
+# It runs only after CI succeeds on main, or when explicitly dispatched for a
+# protected deployment environment (staging / production).
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment"
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      action:
+        description: "Release action"
+        required: true
+        type: choice
+        default: deploy
+        options:
+          - deploy
+          - rollback
+      image_tag:
+        description: "Immutable image tag to deploy or roll back to (e.g. sha-abc1234). Leave blank on deploy to build current ref."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Resolve release metadata
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    outputs:
+      target_env: ${{ steps.meta.outputs.target_env }}
+      action: ${{ steps.meta.outputs.action }}
+      target_sha: ${{ steps.meta.outputs.target_sha }}
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+      should_build: ${{ steps.meta.outputs.should_build }}
+      backend_image: ${{ steps.meta.outputs.backend_image }}
+      frontend_image: ${{ steps.meta.outputs.frontend_image }}
+    steps:
+      - name: Compute release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ENV: ${{ github.event.inputs.environment }}
+          INPUT_ACTION: ${{ github.event.inputs.action }}
+          INPUT_IMAGE_TAG: ${{ github.event.inputs.image_tag }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          GITHUB_SHA_VAL: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          target_env="${INPUT_ENV:-staging}"
+          action="${INPUT_ACTION:-deploy}"
+          target_sha="${WORKFLOW_RUN_SHA:-$GITHUB_SHA_VAL}"
+          repo_lower="${REPO,,}"
+          backend_image="ghcr.io/${repo_lower}-backend"
+          frontend_image="ghcr.io/${repo_lower}-frontend"
+
+          if [[ "$action" == "rollback" && -z "$INPUT_IMAGE_TAG" ]]; then
+            echo "::error::image_tag is required when action is rollback"
+            exit 1
+          fi
+
+          if [[ -n "$INPUT_IMAGE_TAG" ]]; then
+            if [[ ! "$INPUT_IMAGE_TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Invalid image_tag format"
+              exit 1
+            fi
+            image_tag="$INPUT_IMAGE_TAG"
+            should_build="false"
+          else
+            image_tag="sha-${target_sha:0:12}"
+            should_build="true"
+          fi
+
+          {
+            echo "target_env=${target_env}"
+            echo "action=${action}"
+            echo "target_sha=${target_sha}"
+            echo "image_tag=${image_tag}"
+            echo "should_build=${should_build}"
+            echo "backend_image=${backend_image}"
+            echo "frontend_image=${frontend_image}"
+          } >> "$GITHUB_OUTPUT"
+
+  build-and-publish:
+    name: Build, smoke-test, and push images
+    needs: [prepare]
+    if: needs.prepare.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout verified commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+
+      - name: Build backend image
+        env:
+          BACKEND_IMAGE: ${{ needs.prepare.outputs.backend_image }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+        run: |
+          docker build -t "${BACKEND_IMAGE}:${IMAGE_TAG}" ./backend
+
+      - name: Smoke-test backend image
+        env:
+          BACKEND_IMAGE: ${{ needs.prepare.outputs.backend_image }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+        run: |
+          docker run --rm \
+            -e DATABASE_URL="postgresql+psycopg://user:password@localhost:5432/testdb" \
+            -e SUPABASE_URL="https://example.supabase.co" \
+            -e REDIS_URL="redis://localhost:6379/0" \
+            "${BACKEND_IMAGE}:${IMAGE_TAG}" \
+            sh -c "python -c 'from app.main import app; print(app.title)' && alembic upgrade head --sql > /dev/null"
+
+      - name: Build frontend image
+        env:
+          FRONTEND_IMAGE: ${{ needs.prepare.outputs.frontend_image }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+          REACT_APP_API_URL: ${{ vars.REACT_APP_API_URL }}
+          REACT_APP_SUPABASE_URL: ${{ vars.REACT_APP_SUPABASE_URL }}
+          REACT_APP_SUPABASE_KEY: ${{ vars.REACT_APP_SUPABASE_KEY }}
+        run: |
+          docker build \
+            --build-arg REACT_APP_API_URL="${REACT_APP_API_URL:-http://localhost:8000}" \
+            --build-arg REACT_APP_SUPABASE_URL="${REACT_APP_SUPABASE_URL:-}" \
+            --build-arg REACT_APP_SUPABASE_KEY="${REACT_APP_SUPABASE_KEY:-}" \
+            -t "${FRONTEND_IMAGE}:${IMAGE_TAG}" \
+            ./my-app
+
+      - name: Push immutable image tags
+        env:
+          BACKEND_IMAGE: ${{ needs.prepare.outputs.backend_image }}
+          FRONTEND_IMAGE: ${{ needs.prepare.outputs.frontend_image }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+        run: |
+          docker push "${BACKEND_IMAGE}:${IMAGE_TAG}"
+          docker push "${FRONTEND_IMAGE}:${IMAGE_TAG}"
+
+  deploy:
+    name: Migrate and deploy (${{ needs.prepare.outputs.target_env }})
+    needs: [prepare, build-and-publish]
+    if: >-
+      always() &&
+      needs.prepare.result == 'success' &&
+      needs.prepare.outputs.action == 'deploy' &&
+      (needs.build-and-publish.result == 'success' || needs.build-and-publish.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: ${{ needs.prepare.outputs.target_env }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Require hosting configuration
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -z "$DATABASE_URL" ]] && missing+=("DATABASE_URL")
+          [[ -z "$SUPABASE_URL" ]] && missing+=("SUPABASE_URL")
+          [[ -z "$REDIS_URL" ]] && missing+=("REDIS_URL")
+          [[ -z "$DEPLOY_WEBHOOK_URL" ]] && missing+=("DEPLOY_WEBHOOK_URL")
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Deployment environment is missing required secret(s): ${missing[*]}"
+            echo "Configure hosting secrets in GitHub Environment settings before enabling automated deployment."
+            exit 1
+          fi
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+
+      - name: Pull release image
+        env:
+          BACKEND_IMAGE: ${{ needs.prepare.outputs.backend_image }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+        run: |
+          docker pull "${BACKEND_IMAGE}:${IMAGE_TAG}"
+
+      - name: Apply Alembic migrations before rollout
+        env:
+          BACKEND_IMAGE: ${{ needs.prepare.outputs.backend_image }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+        run: |
+          docker run --rm \
+            -e DATABASE_URL \
+            -e SUPABASE_URL \
+            -e REDIS_URL \
+            "${BACKEND_IMAGE}:${IMAGE_TAG}" \
+            alembic upgrade head
+
+      - name: Run release readiness check
+        env:
+          BACKEND_IMAGE: ${{ needs.prepare.outputs.backend_image }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          CORS_ALLOWED_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS }}
+        run: |
+          docker run --rm \
+            -e DATABASE_URL \
+            -e SUPABASE_URL \
+            -e REDIS_URL \
+            -e CORS_ALLOWED_ORIGINS \
+            "${BACKEND_IMAGE}:${IMAGE_TAG}" \
+            python -m app.release_check --reject-placeholders --json
+
+      - name: Trigger platform rollout webhook
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          BACKEND_IMAGE: ${{ needs.prepare.outputs.backend_image }}
+          FRONTEND_IMAGE: ${{ needs.prepare.outputs.frontend_image }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+          TARGET_ENV: ${{ needs.prepare.outputs.target_env }}
+        run: |
+          set -euo pipefail
+          payload="$(printf '{"environment":"%s","backend_image":"%s:%s","frontend_image":"%s:%s"}' \
+            "$TARGET_ENV" "$BACKEND_IMAGE" "$IMAGE_TAG" "$FRONTEND_IMAGE" "$IMAGE_TAG")"
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d "$payload" \
+            "$DEPLOY_WEBHOOK_URL"
+
+  rollback:
+    name: Roll back (${{ needs.prepare.outputs.target_env }})
+    needs: [prepare]
+    if: >-
+      needs.prepare.result == 'success' &&
+      needs.prepare.outputs.action == 'rollback'
+    runs-on: ubuntu-latest
+    environment: ${{ needs.prepare.outputs.target_env }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Verify rollback image exists and trigger rollback webhook
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          BACKEND_IMAGE: ${{ needs.prepare.outputs.backend_image }}
+          FRONTEND_IMAGE: ${{ needs.prepare.outputs.frontend_image }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+          TARGET_ENV: ${{ needs.prepare.outputs.target_env }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEPLOY_WEBHOOK_URL" ]]; then
+            echo "::error::DEPLOY_WEBHOOK_URL secret is not configured for ${TARGET_ENV}."
+            exit 1
+          fi
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker manifest inspect "${BACKEND_IMAGE}:${IMAGE_TAG}" > /dev/null
+          docker manifest inspect "${FRONTEND_IMAGE}:${IMAGE_TAG}" > /dev/null
+          payload="$(printf '{"action":"rollback","environment":"%s","backend_image":"%s:%s","frontend_image":"%s:%s"}' \
+            "$TARGET_ENV" "$BACKEND_IMAGE" "$IMAGE_TAG" "$FRONTEND_IMAGE" "$IMAGE_TAG")"
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d "$payload" \
+            "$DEPLOY_WEBHOOK_URL"
+          echo "Rollback requested for ${IMAGE_TAG}. Verify schema compatibility before running any manual Alembic downgrade."
