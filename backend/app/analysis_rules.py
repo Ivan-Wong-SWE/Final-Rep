@@ -36,7 +36,7 @@ RULE_SPECS: dict[str, ExerciseRuleSpec] = {
         rulebook="FinalRep",
         primary_joint="elbow",
         secondary_joint="shoulder",
-        velocity_joint="wrist",
+        velocity_joint="hip",
         min_rom_deg=Decimal("80.00"),
         hip_travel_required=False,
     ),
@@ -44,7 +44,7 @@ RULE_SPECS: dict[str, ExerciseRuleSpec] = {
         rulebook="FinalRep",
         primary_joint="elbow",
         secondary_joint="shoulder",
-        velocity_joint="wrist",
+        velocity_joint="hip",
         min_rom_deg=Decimal("80.00"),
         hip_travel_required=True,
     ),
@@ -52,7 +52,7 @@ RULE_SPECS: dict[str, ExerciseRuleSpec] = {
         rulebook="FinalRep",
         primary_joint="elbow",
         secondary_joint="shoulder",
-        velocity_joint="wrist",
+        velocity_joint="hip",
         min_rom_deg=Decimal("80.00"),
         hip_travel_required=True,
     ),
@@ -76,7 +76,7 @@ RULE_SPECS: dict[str, ExerciseRuleSpec] = {
         rulebook="IPF",
         primary_joint="hip",
         secondary_joint="knee",
-        velocity_joint="hip",
+        velocity_joint="wrist",
         min_rom_deg=Decimal("70.00"),
         hip_travel_required=False,
     ),
@@ -336,8 +336,6 @@ def evaluate_set_analysis(
             missing_fields.add(f"{spec.secondary_joint} angle")
         if spec.hip_travel_required and rep.hip_travel is None:
             missing_fields.add("hip_travel")
-        if require_velocity and spec.velocity_joint not in rep.joint_pixel_paths:
-            missing_fields.add(f"{spec.velocity_joint} pixel path for velocity")
 
     if missing_fields:
         joined = ", ".join(sorted(missing_fields))
@@ -352,11 +350,17 @@ def evaluate_set_analysis(
     rom_passed_count = 0
     per_rep_checks: list[dict[str, Any]] = []
     evaluated_reps: list[RepMeasurement] = []
+    velocity_paths_complete = all(
+        spec.velocity_joint in rep.joint_pixel_paths for rep in reps
+    )
     all_failures: list[str] = []
 
     for index, source_rep in enumerate(reps, start=1):
         rep = source_rep
         pixel_path = rep.joint_pixel_paths.get(spec.velocity_joint)
+        if require_velocity and not velocity_paths_complete:
+            rep = RepMeasurement(**{**rep.__dict__, "rep_speed_mps": None})
+            pixel_path = None
         if pixel_path is not None:
             if user_height_cm is None:
                 raise ValueError(
@@ -382,6 +386,7 @@ def evaluate_set_analysis(
         rom_passed, valid, checks, failures = strategy.evaluate(rep)
         evaluated_reps.append(rep)
         checks["velocity_joint"] = spec.velocity_joint
+        checks["velocity_valid"] = velocity_paths_complete or not require_velocity
         checks["rep_speed_mps"] = (
             float(rep.rep_speed_mps) if rep.rep_speed_mps is not None else None
         )
@@ -450,9 +455,10 @@ def evaluate_set_analysis(
             "hip_travel_required": spec.hip_travel_required,
             "total_reps_evaluated": len(reps),
             "velocity_joint": spec.velocity_joint,
-            "user_height_cm": float(user_height_cm)
-            if user_height_cm is not None
-            else None,
+            "velocity_valid": velocity_paths_complete or not require_velocity,
+            "user_height_cm": (
+                float(user_height_cm) if user_height_cm is not None else None
+            ),
             "reps": per_rep_checks,
         },
         feedback=feedback,
