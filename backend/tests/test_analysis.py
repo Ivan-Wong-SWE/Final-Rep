@@ -18,7 +18,7 @@ os.environ.setdefault("SUPABASE_URL", "https://project.example.test")
 
 from app import db, security
 from app.analysis import user_session
-from app.analysis_rules import RepMeasurement, evaluate_set_analysis
+from app.analysis_rules import RULE_SPECS, RepMeasurement, evaluate_set_analysis
 from app.config import Settings
 from app.main import create_app
 from app.models.analysis import AnalysisStatus, SetAnalysis
@@ -765,7 +765,7 @@ def test_evaluate_endpoint_saves_unavailable_and_valid_results(monkeypatch):
                     "hip_travel": 0.42,
                     "rep_speed_mps": 0.61,
                     "joint_pixel_paths": {
-                        "wrist": {
+                        "hip": {
                             "start_x_px": 0,
                             "start_y_px": 100,
                             "end_x_px": 0,
@@ -786,7 +786,7 @@ def test_evaluate_endpoint_saves_unavailable_and_valid_results(monkeypatch):
     assert valid_resp.json()["rep_speed_mps"] == "1.8000"
 
 
-def test_evaluate_endpoint_requires_exercise_velocity_joint_pixels(monkeypatch):
+def test_evaluate_endpoint_invalidates_untrackable_velocity_only(monkeypatch):
     app, _ = make_app(
         monkeypatch,
         FakeResult([make_set()]),
@@ -807,7 +807,7 @@ def test_evaluate_endpoint_requires_exercise_velocity_joint_pixels(monkeypatch):
                     "hip_travel": 0.42,
                     "shoulder_below_elbow": True,
                     "joint_pixel_paths": {
-                        "hip": {
+                        "wrist": {
                             "start_x_px": 0,
                             "start_y_px": 100,
                             "end_x_px": 0,
@@ -821,8 +821,18 @@ def test_evaluate_endpoint_requires_exercise_velocity_joint_pixels(monkeypatch):
         },
     )
     assert response.status_code == 200
-    assert response.json()["status"] == "unavailable"
-    assert "wrist pixel path" in response.json()["unavailable_message"]
+    assert response.json()["status"] == "available"
+    assert response.json()["rep_speed_mps"] is None
+    assert response.json()["rule_checks"]["velocity_valid"] is False
+
+
+def test_velocity_joint_selection_for_all_supported_exercises():
+    assert RULE_SPECS["muscle-up"].velocity_joint == "hip"
+    assert RULE_SPECS["pull-up-chin-up"].velocity_joint == "hip"
+    assert RULE_SPECS["dip"].velocity_joint == "hip"
+    assert RULE_SPECS["squat"].velocity_joint == "hip"
+    assert RULE_SPECS["bench-press"].velocity_joint == "wrist"
+    assert RULE_SPECS["deadlift"].velocity_joint == "wrist"
 
 
 def test_malformed_uuid_returns_404(monkeypatch):

@@ -1,5 +1,6 @@
 """FinalRep and IPF rulebook evaluation for per-set movement analysis."""
 
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any, Protocol
 
@@ -358,9 +359,8 @@ def evaluate_set_analysis(
     for index, source_rep in enumerate(reps, start=1):
         rep = source_rep
         pixel_path = rep.joint_pixel_paths.get(spec.velocity_joint)
-        if require_velocity and not velocity_paths_complete:
-            rep = RepMeasurement(**{**rep.__dict__, "rep_speed_mps": None})
-            pixel_path = None
+        if require_velocity and pixel_path is None:
+            rep = replace(rep, rep_speed_mps=None)
         if pixel_path is not None:
             if user_height_cm is None:
                 raise ValueError(
@@ -375,13 +375,11 @@ def evaluate_set_analysis(
                 / pixel_path.body_height_px
                 * (user_height_cm / Decimal(100))
             )
-            rep = RepMeasurement(
-                **{
-                    **rep.__dict__,
-                    "rep_speed_mps": (
-                        distance_m / pixel_path.duration_seconds
-                    ).quantize(Decimal("0.0001")),
-                }
+            rep = replace(
+                rep,
+                rep_speed_mps=(distance_m / pixel_path.duration_seconds).quantize(
+                    Decimal("0.0001")
+                ),
             )
         rom_passed, valid, checks, failures = strategy.evaluate(rep)
         evaluated_reps.append(rep)
