@@ -2,13 +2,11 @@
 
 from collections.abc import Generator
 from datetime import UTC, datetime
-from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import Depends, HTTPException
 from fastapi.routing import APIRouter
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -22,6 +20,13 @@ from app.db import get_user_session
 from app.models.analysis import AnalysisStatus, SetAnalysis
 from app.models.exercise import Exercise
 from app.models.workout import WorkoutSession, WorkoutSet
+from app.types import (
+    AnalysisView,
+    EvaluateAnalysisRequest,
+    JointPixelMeasurement,
+    PatchAnalysis,
+    UpsertAnalysis,
+)
 
 analysis_router = APIRouter()
 
@@ -38,175 +43,6 @@ def _parse_uuid(raw_id: str) -> UUID:
         return UUID(raw_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Not found")
-
-
-def _strip_optional(value: str | None) -> str | None:
-    if value is None:
-        return None
-    stripped = value.strip()
-    return stripped or None
-
-
-class AnalysisView(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    set_id: UUID
-    exercise_slug: str
-    status: str
-    include_in_progress: bool
-    unavailable_reason: str | None
-    unavailable_message: str | None
-    validated_reps: int | None
-    rom_passed_reps: int | None
-    primary_angle_deg: Decimal | None
-    secondary_angle_deg: Decimal | None
-    hip_travel: Decimal | None
-    rep_speed_mps: Decimal | None
-    confidence: Decimal | None
-    rule_checks: dict[str, Any] | None
-    feedback: str | None
-    created_at: datetime
-    updated_at: datetime
-
-
-class UpsertAnalysis(BaseModel):
-    status: AnalysisStatus
-    include_in_progress: bool | None = None
-    unavailable_reason: str | None = Field(default=None, max_length=64)
-    unavailable_message: str | None = Field(default=None, max_length=1000)
-    validated_reps: int | None = Field(default=None, ge=0)
-    rom_passed_reps: int | None = Field(default=None, ge=0)
-    primary_angle_deg: Decimal | None = Field(
-        default=None, ge=0, le=360, max_digits=6, decimal_places=2
-    )
-    secondary_angle_deg: Decimal | None = Field(
-        default=None, ge=0, le=360, max_digits=6, decimal_places=2
-    )
-    hip_travel: Decimal | None = Field(
-        default=None, ge=0, max_digits=8, decimal_places=4
-    )
-    rep_speed_mps: Decimal | None = Field(
-        default=None, ge=0, max_digits=8, decimal_places=4
-    )
-    confidence: Decimal | None = Field(
-        default=None, ge=0, le=1, max_digits=4, decimal_places=3
-    )
-    rule_checks: dict[str, Any] | None = None
-    feedback: str | None = Field(default=None, max_length=2000)
-
-    @field_validator("unavailable_reason", "unavailable_message", "feedback")
-    @classmethod
-    def normalize_text(cls, value: str | None) -> str | None:
-        return _strip_optional(value)
-
-    @model_validator(mode="after")
-    def validate_status_rules(self) -> "UpsertAnalysis":
-        if self.status == AnalysisStatus.unavailable:
-            if not self.unavailable_reason or not self.unavailable_message:
-                raise ValueError(
-                    "unavailable status requires both unavailable_reason "
-                    "and unavailable_message"
-                )
-            if self.include_in_progress is True:
-                raise ValueError(
-                    "unavailable analysis cannot be included in progress calculations"
-                )
-            if self.validated_reps is not None:
-                raise ValueError("unavailable analysis cannot contain validated_reps")
-            self.include_in_progress = False
-        elif self.status == AnalysisStatus.available:
-            if (
-                self.unavailable_reason is not None
-                or self.unavailable_message is not None
-            ):
-                raise ValueError(
-                    "available analysis cannot include unavailable_reason "
-                    "or unavailable_message"
-                )
-            if self.include_in_progress is None:
-                self.include_in_progress = True
-        else:  # manual
-            if self.validated_reps is not None:
-                raise ValueError(
-                    "manual analysis cannot establish validated_reps; "
-                    "only automated analysis validates reps"
-                )
-            if self.include_in_progress is None:
-                self.include_in_progress = True
-        return self
-
-
-class PatchAnalysis(BaseModel):
-    include_in_progress: bool | None = None
-    unavailable_reason: str | None = Field(default=None, max_length=64)
-    unavailable_message: str | None = Field(default=None, max_length=1000)
-    rom_passed_reps: int | None = Field(default=None, ge=0)
-    primary_angle_deg: Decimal | None = Field(
-        default=None, ge=0, le=360, max_digits=6, decimal_places=2
-    )
-    secondary_angle_deg: Decimal | None = Field(
-        default=None, ge=0, le=360, max_digits=6, decimal_places=2
-    )
-    hip_travel: Decimal | None = Field(
-        default=None, ge=0, max_digits=8, decimal_places=4
-    )
-    rep_speed_mps: Decimal | None = Field(
-        default=None, ge=0, max_digits=8, decimal_places=4
-    )
-    feedback: str | None = Field(default=None, max_length=2000)
-
-    @field_validator("unavailable_reason", "unavailable_message", "feedback")
-    @classmethod
-    def normalize_text(cls, value: str | None) -> str | None:
-        return _strip_optional(value)
-
-    @model_validator(mode="after")
-    def require_any_field(self) -> "PatchAnalysis":
-        if not self.model_fields_set:
-            raise ValueError("at least one field must be provided")
-        return self
-
-
-class RepMeasurementInput(BaseModel):
-    start_primary_angle_deg: Decimal | None = Field(
-        default=None, ge=0, le=360, max_digits=6, decimal_places=2
-    )
-    bottom_primary_angle_deg: Decimal | None = Field(
-        default=None, ge=0, le=360, max_digits=6, decimal_places=2
-    )
-    end_primary_angle_deg: Decimal | None = Field(
-        default=None, ge=0, le=360, max_digits=6, decimal_places=2
-    )
-    secondary_angle_deg: Decimal | None = Field(
-        default=None, ge=0, le=360, max_digits=6, decimal_places=2
-    )
-    hip_travel: Decimal | None = Field(
-        default=None, ge=0, max_digits=8, decimal_places=4
-    )
-    rep_speed_mps: Decimal | None = Field(
-        default=None, ge=0, max_digits=8, decimal_places=4
-    )
-    confidence: Decimal | None = Field(
-        default=None, ge=0, le=1, max_digits=4, decimal_places=3
-    )
-    chin_over_bar: bool | None = None
-    shoulder_below_elbow: bool | None = None
-    hip_below_knee: bool | None = None
-    transition_completed: bool | None = None
-    excessive_swing: bool | None = None
-    chest_pause_detected: bool | None = None
-    bench_contact_maintained: bool | None = None
-    no_downward_motion: bool | None = None
-    shoulders_back_at_lockout: bool | None = None
-    hitching_detected: bool | None = None
-
-
-class EvaluateAnalysisRequest(BaseModel):
-    reps: list[RepMeasurementInput] = Field(default_factory=list, max_length=200)
-    confidence: Decimal | None = Field(
-        default=None, ge=0, le=1, max_digits=4, decimal_places=3
-    )
 
 
 def _to_view(row: SetAnalysis) -> AnalysisView:
@@ -513,9 +349,22 @@ def evaluate_and_save_analysis(
     workout_set = _fetch_owned_set(workout_uuid, set_uuid, user_id, session)
     exercise = _fetch_supported_exercise(workout_set.exercise_id, user_id, session)
 
-    measurements = [RepMeasurement(**rep.model_dump()) for rep in payload.reps]
+    measurements = [
+        RepMeasurement(
+            **rep.model_dump(exclude={"joint_pixel_paths"}),
+            joint_pixel_paths={
+                joint: JointPixelMeasurement(**path.model_dump())
+                for joint, path in rep.joint_pixel_paths.items()
+            },
+        )
+        for rep in payload.reps
+    ]
     result = evaluate_set_analysis(
-        exercise.slug, measurements, confidence=payload.confidence
+        exercise.slug,
+        measurements,
+        confidence=payload.confidence,
+        user_height_cm=payload.user_height_cm,
+        require_velocity=True,
     )
 
     row = _fetch_owned_analysis(set_uuid, user_id, session)

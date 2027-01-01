@@ -124,8 +124,12 @@ jobs:
         env:
           BACKEND_IMAGE: ${{ needs.prepare.outputs.backend_image }}
           IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+          IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          docker build -t "${BACKEND_IMAGE}:${IMAGE_TAG}" ./backend
+          docker build \
+            --label "org.opencontainers.image.source=${IMAGE_SOURCE}" \
+            -t "${BACKEND_IMAGE}:${IMAGE_TAG}" \
+            ./backend
 
       - name: Smoke-test backend image
         env:
@@ -143,11 +147,13 @@ jobs:
         env:
           FRONTEND_IMAGE: ${{ needs.prepare.outputs.frontend_image }}
           IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+          IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
           REACT_APP_API_URL: ${{ vars.REACT_APP_API_URL }}
           REACT_APP_SUPABASE_URL: ${{ vars.REACT_APP_SUPABASE_URL }}
           REACT_APP_SUPABASE_KEY: ${{ vars.REACT_APP_SUPABASE_KEY }}
         run: |
           docker build \
+            --label "org.opencontainers.image.source=${IMAGE_SOURCE}" \
             --build-arg REACT_APP_API_URL="${REACT_APP_API_URL:-http://localhost:8000}" \
             --build-arg REACT_APP_SUPABASE_URL="${REACT_APP_SUPABASE_URL:-}" \
             --build-arg REACT_APP_SUPABASE_KEY="${REACT_APP_SUPABASE_KEY:-}" \
