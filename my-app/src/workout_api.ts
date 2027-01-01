@@ -3,7 +3,7 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 const API_BASE = process.env.REACT_APP_API_URL || "http://127.0.0.1:8000";
 let supabase: SupabaseClient | null = null;
 
-function getSupabaseClient(): SupabaseClient {
+export function getSupabaseClient(): SupabaseClient {
   if (supabase) return supabase;
   const url = process.env.REACT_APP_SUPABASE_URL;
   const key = process.env.REACT_APP_SUPABASE_KEY;
@@ -104,4 +104,45 @@ export function finishWorkout(workoutId: string): Promise<WorkoutSession> {
 
 export function loadWorkoutHistory(): Promise<WorkoutSession[]> {
   return request<WorkoutSession[]>("/workouts");
+}
+
+export interface PixelPath {
+  start_x_px: number;
+  start_y_px: number;
+  end_x_px: number;
+  end_y_px: number;
+  body_height_px: number;
+  duration_seconds: number;
+}
+
+export interface PoseRepMeasurement {
+  start_primary_angle_deg: number;
+  bottom_primary_angle_deg: number;
+  end_primary_angle_deg: number;
+  secondary_angle_deg: number;
+  confidence: number;
+  joint_pixel_paths: Record<string, PixelPath>;
+  hip_travel?: number;
+  chin_over_bar?: boolean;
+  shoulder_below_elbow?: boolean;
+  hip_below_knee?: boolean;
+  transition_completed?: boolean;
+  excessive_swing?: boolean;
+  chest_pause_detected?: boolean;
+  bench_contact_maintained?: boolean;
+  no_downward_motion?: boolean;
+  shoulders_back_at_lockout?: boolean;
+  hitching_detected?: boolean;
+}
+
+export function evaluateSetAnalysis(
+  workoutId: string,
+  setId: string,
+  userHeightCm: number,
+  reps: PoseRepMeasurement[],
+): Promise<unknown> {
+  return request(`/workouts/${workoutId}/sets/${setId}/analysis/evaluate`, {
+    method: "POST",
+    body: JSON.stringify({ user_height_cm: userHeightCm, reps }),
+  });
 }

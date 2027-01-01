@@ -18,12 +18,13 @@ os.environ.setdefault("SUPABASE_URL", "https://project.example.test")
 
 from app import db, security
 from app.analysis import user_session
-from app.analysis_rules import RepMeasurement, evaluate_set_analysis
+from app.analysis_rules import RULE_SPECS, RepMeasurement, evaluate_set_analysis
 from app.config import Settings
 from app.main import create_app
 from app.models.analysis import AnalysisStatus, SetAnalysis
 from app.models.exercise import Exercise, LoadModel
 from app.models.workout import WorkoutSession, WorkoutSet
+from app.types import JointPixelMeasurement
 
 USER_ID = "0f2a6a17-a5cf-4e84-a635-33b201c01d4a"
 OTHER_USER_ID = "82e1b08f-4be8-4c8f-9e82-9e4ac86b702f"
@@ -413,6 +414,43 @@ def test_evaluate_deadlift_ipf_from_floor_and_rule_failures():
     assert "downward bar motion" in failed.feedback
 
 
+def test_evaluate_velocity_scales_selected_joint_pixels_by_user_height():
+    result = evaluate_set_analysis(
+        "squat",
+        [
+            RepMeasurement(
+                start_primary_angle_deg=Decimal(175),
+                bottom_primary_angle_deg=Decimal(82),
+                end_primary_angle_deg=Decimal(175),
+                secondary_angle_deg=Decimal(68),
+                hip_below_knee=True,
+                joint_pixel_paths={
+                    "hip": JointPixelMeasurement(
+                        start_x_px=Decimal(0),
+                        start_y_px=Decimal(100),
+                        end_x_px=Decimal(0),
+                        end_y_px=Decimal(400),
+                        body_height_px=Decimal(600),
+                        duration_seconds=Decimal("0.5"),
+                    ),
+                    "wrist": JointPixelMeasurement(
+                        start_x_px=Decimal(0),
+                        start_y_px=Decimal(10),
+                        end_x_px=Decimal(0),
+                        end_y_px=Decimal(20),
+                        body_height_px=Decimal(600),
+                        duration_seconds=Decimal("0.5"),
+                    ),
+                },
+            )
+        ],
+        user_height_cm=Decimal(180),
+    )
+    assert result.rep_speed_mps == Decimal("1.8000")
+    assert result.rule_checks["velocity_joint"] == "hip"
+    assert result.rule_checks["reps"][0]["rep_speed_mps"] == 1.8
+
+
 def test_evaluate_rejects_unsupported_exercise():
     with pytest.raises(ValueError, match="Unsupported exercise"):
         evaluate_set_analysis("overhead-press", [])
@@ -581,6 +619,7 @@ def test_evaluate_endpoint_supports_deadlift(monkeypatch):
         f"/workouts/{WORKOUT_ID}/sets/{SET_ID}/analysis/evaluate",
         headers=BEARER,
         json={
+            "user_height_cm": 180,
             "confidence": 0.91,
             "reps": [
                 {
@@ -591,6 +630,16 @@ def test_evaluate_endpoint_supports_deadlift(monkeypatch):
                     "shoulders_back_at_lockout": True,
                     "hitching_detected": False,
                     "no_downward_motion": True,
+                    "joint_pixel_paths": {
+                        "hip": {
+                            "start_x_px": 0,
+                            "start_y_px": 500,
+                            "end_x_px": 0,
+                            "end_y_px": 100,
+                            "body_height_px": 600,
+                            "duration_seconds": 1,
+                        }
+                    },
                 }
             ],
         },
@@ -676,6 +725,7 @@ def test_evaluate_endpoint_saves_unavailable_and_valid_results(monkeypatch):
         f"/workouts/{WORKOUT_ID}/sets/{SET_ID}/analysis/evaluate",
         headers=BEARER,
         json={
+            "user_height_cm": 180,
             "confidence": 0.4,
             "reps": [
                 {
@@ -704,6 +754,7 @@ def test_evaluate_endpoint_saves_unavailable_and_valid_results(monkeypatch):
         f"/workouts/{WORKOUT_ID}/sets/{SET_ID}/analysis/evaluate",
         headers=BEARER,
         json={
+            "user_height_cm": 180,
             "confidence": 0.92,
             "reps": [
                 {
@@ -713,6 +764,16 @@ def test_evaluate_endpoint_saves_unavailable_and_valid_results(monkeypatch):
                     "secondary_angle_deg": 52,
                     "hip_travel": 0.42,
                     "rep_speed_mps": 0.61,
+                    "joint_pixel_paths": {
+                        "hip": {
+                            "start_x_px": 0,
+                            "start_y_px": 100,
+                            "end_x_px": 0,
+                            "end_y_px": 400,
+                            "body_height_px": 600,
+                            "duration_seconds": 0.5,
+                        }
+                    },
                     "shoulder_below_elbow": True,
                 }
             ],
@@ -722,6 +783,56 @@ def test_evaluate_endpoint_saves_unavailable_and_valid_results(monkeypatch):
     assert valid_resp.json()["status"] == "available"
     assert valid_resp.json()["validated_reps"] == 1
     assert valid_resp.json()["include_in_progress"] is True
+    assert valid_resp.json()["rep_speed_mps"] == "1.8000"
+
+
+def test_evaluate_endpoint_invalidates_untrackable_velocity_only(monkeypatch):
+    app, _ = make_app(
+        monkeypatch,
+        FakeResult([make_set()]),
+        FakeResult([make_exercise("dip")]),
+        FakeResult([]),
+    )
+    response = TestClient(app).post(
+        f"/workouts/{WORKOUT_ID}/sets/{SET_ID}/analysis/evaluate",
+        headers=BEARER,
+        json={
+            "user_height_cm": 180,
+            "reps": [
+                {
+                    "start_primary_angle_deg": 176,
+                    "bottom_primary_angle_deg": 86,
+                    "end_primary_angle_deg": 175,
+                    "secondary_angle_deg": 52,
+                    "hip_travel": 0.42,
+                    "shoulder_below_elbow": True,
+                    "joint_pixel_paths": {
+                        "wrist": {
+                            "start_x_px": 0,
+                            "start_y_px": 100,
+                            "end_x_px": 0,
+                            "end_y_px": 400,
+                            "body_height_px": 600,
+                            "duration_seconds": 0.5,
+                        }
+                    },
+                }
+            ],
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "available"
+    assert response.json()["rep_speed_mps"] is None
+    assert response.json()["rule_checks"]["velocity_valid"] is False
+
+
+def test_velocity_joint_selection_for_all_supported_exercises():
+    assert RULE_SPECS["muscle-up"].velocity_joint == "hip"
+    assert RULE_SPECS["pull-up-chin-up"].velocity_joint == "hip"
+    assert RULE_SPECS["dip"].velocity_joint == "hip"
+    assert RULE_SPECS["squat"].velocity_joint == "hip"
+    assert RULE_SPECS["bench-press"].velocity_joint == "wrist"
+    assert RULE_SPECS["deadlift"].velocity_joint == "wrist"
 
 
 def test_malformed_uuid_returns_404(monkeypatch):

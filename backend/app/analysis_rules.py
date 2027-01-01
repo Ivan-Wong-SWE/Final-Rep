@@ -1,10 +1,11 @@
 """FinalRep and IPF rulebook evaluation for per-set movement analysis."""
 
-from dataclasses import dataclass
+from dataclasses import replace
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 
 from app.models.analysis import AnalysisStatus
+from app.types import EvaluationResult, ExerciseRuleSpec, RepMeasurement
 
 SUPPORTED_ANALYSIS_SLUGS: frozenset[str] = frozenset(
     {
@@ -31,22 +32,12 @@ MIN_HIP_TRAVEL = Decimal("0.10")
 LOCKOUT_MIN_DEG = Decimal("165.00")
 
 
-@dataclass(frozen=True)
-class ExerciseRuleSpec:
-    """Angle and rule metadata derived from FinalRep and IPF rulebooks."""
-
-    rulebook: str
-    primary_joint: str
-    secondary_joint: str
-    min_rom_deg: Decimal
-    hip_travel_required: bool
-
-
 RULE_SPECS: dict[str, ExerciseRuleSpec] = {
     "muscle-up": ExerciseRuleSpec(
         rulebook="FinalRep",
         primary_joint="elbow",
         secondary_joint="shoulder",
+        velocity_joint="hip",
         min_rom_deg=Decimal("80.00"),
         hip_travel_required=False,
     ),
@@ -54,6 +45,7 @@ RULE_SPECS: dict[str, ExerciseRuleSpec] = {
         rulebook="FinalRep",
         primary_joint="elbow",
         secondary_joint="shoulder",
+        velocity_joint="hip",
         min_rom_deg=Decimal("80.00"),
         hip_travel_required=True,
     ),
@@ -61,6 +53,7 @@ RULE_SPECS: dict[str, ExerciseRuleSpec] = {
         rulebook="FinalRep",
         primary_joint="elbow",
         secondary_joint="shoulder",
+        velocity_joint="hip",
         min_rom_deg=Decimal("80.00"),
         hip_travel_required=True,
     ),
@@ -68,6 +61,7 @@ RULE_SPECS: dict[str, ExerciseRuleSpec] = {
         rulebook="FinalRep/IPF",
         primary_joint="knee",
         secondary_joint="hip",
+        velocity_joint="hip",
         min_rom_deg=Decimal("80.00"),
         hip_travel_required=False,
     ),
@@ -75,6 +69,7 @@ RULE_SPECS: dict[str, ExerciseRuleSpec] = {
         rulebook="IPF",
         primary_joint="elbow",
         secondary_joint="shoulder",
+        velocity_joint="wrist",
         min_rom_deg=Decimal("70.00"),
         hip_travel_required=False,
     ),
@@ -82,52 +77,11 @@ RULE_SPECS: dict[str, ExerciseRuleSpec] = {
         rulebook="IPF",
         primary_joint="hip",
         secondary_joint="knee",
+        velocity_joint="wrist",
         min_rom_deg=Decimal("70.00"),
         hip_travel_required=False,
     ),
 }
-
-
-@dataclass(frozen=True)
-class RepMeasurement:
-    """Measured angles, travel, and rule signals for a single rep attempt."""
-
-    start_primary_angle_deg: Decimal | None = None
-    bottom_primary_angle_deg: Decimal | None = None
-    end_primary_angle_deg: Decimal | None = None
-    secondary_angle_deg: Decimal | None = None
-    hip_travel: Decimal | None = None
-    rep_speed_mps: Decimal | None = None
-    confidence: Decimal | None = None
-    chin_over_bar: bool | None = None
-    shoulder_below_elbow: bool | None = None
-    hip_below_knee: bool | None = None
-    transition_completed: bool | None = None
-    excessive_swing: bool | None = None
-    chest_pause_detected: bool | None = None
-    bench_contact_maintained: bool | None = None
-    no_downward_motion: bool | None = None
-    shoulders_back_at_lockout: bool | None = None
-    hitching_detected: bool | None = None
-
-
-@dataclass(frozen=True)
-class EvaluationResult:
-    """Normalized outcome ready to persist in set_analyses."""
-
-    status: AnalysisStatus
-    include_in_progress: bool
-    unavailable_reason: str | None
-    unavailable_message: str | None
-    validated_reps: int | None
-    rom_passed_reps: int | None
-    primary_angle_deg: Decimal | None
-    secondary_angle_deg: Decimal | None
-    hip_travel: Decimal | None
-    rep_speed_mps: Decimal | None
-    confidence: Decimal | None
-    rule_checks: dict[str, Any]
-    feedback: str | None
 
 
 def _unavailable(
@@ -160,38 +114,162 @@ def _unavailable(
     )
 
 
-def _evaluate_rep_rules(
-    exercise_slug: str, rep: RepMeasurement, spec: ExerciseRuleSpec
-) -> tuple[bool, bool, dict[str, Any], list[str]]:
-    """Return (rom_passed, rep_valid, checks, failures) for one rep."""
-    assert rep.start_primary_angle_deg is not None
-    assert rep.bottom_primary_angle_deg is not None
-    assert rep.end_primary_angle_deg is not None
+class RepRuleStrategy(Protocol):
+    """Exercise-specific rule strategy for one measured repetition."""
 
-    if exercise_slug == "deadlift":
-        # IPF deadlifts begin from the floor, so lockout is required only at finish.
-        rom_deg = abs(rep.end_primary_angle_deg - rep.bottom_primary_angle_deg)
-        rom_passed = rom_deg >= spec.min_rom_deg
+    spec: ExerciseRuleSpec
+
+    def evaluate(
+        self, rep: RepMeasurement
+    ) -> tuple[bool, bool, dict[str, Any], list[str]]: ...
+
+
+class BaseRepRuleStrategy:
+    def __init__(self, spec: ExerciseRuleSpec) -> None:
+        self.spec = spec
+
+    def _base_checks(
+        self, rep: RepMeasurement
+    ) -> tuple[bool, dict[str, Any], list[str]]:
+        assert rep.start_primary_angle_deg is not None
+        assert rep.bottom_primary_angle_deg is not None
+        assert rep.end_primary_angle_deg is not None
+        rom_deg = abs(rep.start_primary_angle_deg - rep.bottom_primary_angle_deg)
+        rom_passed = rom_deg >= self.spec.min_rom_deg
+        start_lockout = rep.start_primary_angle_deg >= LOCKOUT_MIN_DEG
         end_lockout = rep.end_primary_angle_deg >= LOCKOUT_MIN_DEG
-        shoulders_back_ok = rep.shoulders_back_at_lockout is True
+        checks: dict[str, Any] = {
+            "rom_deg": float(rom_deg),
+            "rom_passed": rom_passed,
+            "start_lockout": start_lockout,
+            "end_lockout": end_lockout,
+        }
+        failures: list[str] = []
+        if not start_lockout:
+            failures.append(f"start {self.spec.primary_joint} angle not locked out")
+        if not rom_passed:
+            failures.append(f"ROM below {self.spec.min_rom_deg} degrees")
+        if not end_lockout:
+            failures.append(f"finish {self.spec.primary_joint} angle not locked out")
+        return rom_passed, checks, failures
+
+    def evaluate(
+        self, rep: RepMeasurement
+    ) -> tuple[bool, bool, dict[str, Any], list[str]]:
+        rom_passed, checks, failures = self._base_checks(rep)
+        return rom_passed, not failures, checks, failures
+
+
+class MuscleUpStrategy(BaseRepRuleStrategy):
+    def evaluate(
+        self, rep: RepMeasurement
+    ) -> tuple[bool, bool, dict[str, Any], list[str]]:
+        rom_passed, checks, failures = self._base_checks(rep)
+        transition_ok = rep.transition_completed is True
+        swing_ok = rep.excessive_swing is not True
+        checks.update(transition_completed=transition_ok, no_excessive_swing=swing_ok)
+        if not transition_ok:
+            failures.append("muscle-up transition above bar/rings not confirmed")
+        if not swing_ok:
+            failures.append("excessive swing detected")
+        return rom_passed, not failures, checks, failures
+
+
+class PullUpStrategy(BaseRepRuleStrategy):
+    def evaluate(
+        self, rep: RepMeasurement
+    ) -> tuple[bool, bool, dict[str, Any], list[str]]:
+        rom_passed, checks, failures = self._base_checks(rep)
+        chin_ok = rep.chin_over_bar is True
+        travel_ok = rep.hip_travel is not None and rep.hip_travel >= MIN_HIP_TRAVEL
+        checks.update(chin_over_bar=chin_ok, hip_travel_sufficient=travel_ok)
+        if not chin_ok:
+            failures.append("chin did not clear top of bar")
+        if not travel_ok:
+            failures.append(f"vertical hip travel below {MIN_HIP_TRAVEL}")
+        return rom_passed, not failures, checks, failures
+
+
+class DipStrategy(BaseRepRuleStrategy):
+    def evaluate(
+        self, rep: RepMeasurement
+    ) -> tuple[bool, bool, dict[str, Any], list[str]]:
+        rom_passed, checks, failures = self._base_checks(rep)
+        depth_ok = rep.shoulder_below_elbow is True
+        travel_ok = rep.hip_travel is not None and rep.hip_travel >= MIN_HIP_TRAVEL
+        checks.update(shoulder_below_elbow=depth_ok, hip_travel_sufficient=travel_ok)
+        if not depth_ok:
+            failures.append("shoulder did not reach below elbow depth")
+        if not travel_ok:
+            failures.append(f"vertical hip travel below {MIN_HIP_TRAVEL}")
+        return rom_passed, not failures, checks, failures
+
+
+class SquatStrategy(BaseRepRuleStrategy):
+    def evaluate(
+        self, rep: RepMeasurement
+    ) -> tuple[bool, bool, dict[str, Any], list[str]]:
+        rom_passed, checks, failures = self._base_checks(rep)
+        depth_ok = rep.hip_below_knee is True
+        bar_ok = rep.no_downward_motion is not False
+        checks.update(hip_below_knee=depth_ok, no_downward_motion=bar_ok)
+        if not depth_ok:
+            failures.append("hip crease did not descend below top of knee")
+        if not bar_ok:
+            failures.append("downward bar motion detected during ascent")
+        return rom_passed, not failures, checks, failures
+
+
+class BenchPressStrategy(BaseRepRuleStrategy):
+    def evaluate(
+        self, rep: RepMeasurement
+    ) -> tuple[bool, bool, dict[str, Any], list[str]]:
+        rom_passed, checks, failures = self._base_checks(rep)
+        pause_ok = rep.chest_pause_detected is True
+        contact_ok = rep.bench_contact_maintained is not False
+        bar_ok = rep.no_downward_motion is not False
+        checks.update(
+            chest_pause_detected=pause_ok,
+            bench_contact_maintained=contact_ok,
+            no_downward_motion=bar_ok,
+        )
+        if not pause_ok:
+            failures.append("motionless pause on chest not detected")
+        if not contact_ok:
+            failures.append("shoulder or glute contact with bench not maintained")
+        if not bar_ok:
+            failures.append("downward bar motion detected during press")
+        return rom_passed, not failures, checks, failures
+
+
+class DeadliftStrategy(BaseRepRuleStrategy):
+    def evaluate(
+        self, rep: RepMeasurement
+    ) -> tuple[bool, bool, dict[str, Any], list[str]]:
+        assert rep.bottom_primary_angle_deg is not None
+        assert rep.end_primary_angle_deg is not None
+        rom_deg = abs(rep.end_primary_angle_deg - rep.bottom_primary_angle_deg)
+        rom_passed = rom_deg >= self.spec.min_rom_deg
+        end_lockout = rep.end_primary_angle_deg >= LOCKOUT_MIN_DEG
+        shoulders_ok = rep.shoulders_back_at_lockout is True
         no_hitching_ok = rep.hitching_detected is not True
         no_downward_ok = rep.no_downward_motion is not False
-        checks: dict[str, Any] = {
+        checks = {
             "rom_deg": float(rom_deg),
             "rom_passed": rom_passed,
             "start_lockout": None,
             "start_from_floor": True,
             "end_lockout": end_lockout,
-            "shoulders_back_at_lockout": shoulders_back_ok,
+            "shoulders_back_at_lockout": shoulders_ok,
             "no_hitching": no_hitching_ok,
             "no_downward_motion": no_downward_ok,
         }
         failures: list[str] = []
         if not rom_passed:
-            failures.append(f"ROM below {spec.min_rom_deg} degrees")
+            failures.append(f"ROM below {self.spec.min_rom_deg} degrees")
         if not end_lockout:
-            failures.append(f"finish {spec.primary_joint} angle not locked out")
-        if not shoulders_back_ok:
+            failures.append(f"finish {self.spec.primary_joint} angle not locked out")
+        if not shoulders_ok:
             failures.append("shoulders not pulled back at lockout")
         if not no_hitching_ok:
             failures.append("hitching or thigh support detected")
@@ -199,76 +277,15 @@ def _evaluate_rep_rules(
             failures.append("downward bar motion detected before completion")
         return rom_passed, not failures, checks, failures
 
-    rom_deg = abs(rep.start_primary_angle_deg - rep.bottom_primary_angle_deg)
-    rom_passed = rom_deg >= spec.min_rom_deg
-    start_lockout = rep.start_primary_angle_deg >= LOCKOUT_MIN_DEG
-    end_lockout = rep.end_primary_angle_deg >= LOCKOUT_MIN_DEG
 
-    checks = {
-        "rom_deg": float(rom_deg),
-        "rom_passed": rom_passed,
-        "start_lockout": start_lockout,
-        "end_lockout": end_lockout,
-    }
-    failures = []
-    if not start_lockout:
-        failures.append(f"start {spec.primary_joint} angle not locked out")
-    if not rom_passed:
-        failures.append(f"ROM below {spec.min_rom_deg} degrees")
-    if not end_lockout:
-        failures.append(f"finish {spec.primary_joint} angle not locked out")
-
-    if exercise_slug == "muscle-up":
-        transition_ok = rep.transition_completed is True
-        swing_ok = rep.excessive_swing is not True
-        checks["transition_completed"] = transition_ok
-        checks["no_excessive_swing"] = swing_ok
-        if not transition_ok:
-            failures.append("muscle-up transition above bar/rings not confirmed")
-        if not swing_ok:
-            failures.append("excessive swing detected")
-    elif exercise_slug == "pull-up-chin-up":
-        chin_ok = rep.chin_over_bar is True
-        hip_travel_ok = rep.hip_travel is not None and rep.hip_travel >= MIN_HIP_TRAVEL
-        checks["chin_over_bar"] = chin_ok
-        checks["hip_travel_sufficient"] = hip_travel_ok
-        if not chin_ok:
-            failures.append("chin did not clear top of bar")
-        if not hip_travel_ok:
-            failures.append(f"vertical hip travel below {MIN_HIP_TRAVEL}")
-    elif exercise_slug == "dip":
-        depth_ok = rep.shoulder_below_elbow is True
-        hip_travel_ok = rep.hip_travel is not None and rep.hip_travel >= MIN_HIP_TRAVEL
-        checks["shoulder_below_elbow"] = depth_ok
-        checks["hip_travel_sufficient"] = hip_travel_ok
-        if not depth_ok:
-            failures.append("shoulder did not reach below elbow depth")
-        if not hip_travel_ok:
-            failures.append(f"vertical hip travel below {MIN_HIP_TRAVEL}")
-    elif exercise_slug == "squat":
-        depth_ok = rep.hip_below_knee is True
-        no_downward_ok = rep.no_downward_motion is not False
-        checks["hip_below_knee"] = depth_ok
-        checks["no_downward_motion"] = no_downward_ok
-        if not depth_ok:
-            failures.append("hip crease did not descend below top of knee")
-        if not no_downward_ok:
-            failures.append("downward bar motion detected during ascent")
-    elif exercise_slug == "bench-press":
-        pause_ok = rep.chest_pause_detected is True
-        contact_ok = rep.bench_contact_maintained is not False
-        no_downward_ok = rep.no_downward_motion is not False
-        checks["chest_pause_detected"] = pause_ok
-        checks["bench_contact_maintained"] = contact_ok
-        checks["no_downward_motion"] = no_downward_ok
-        if not pause_ok:
-            failures.append("motionless pause on chest not detected")
-        if not contact_ok:
-            failures.append("shoulder or glute contact with bench not maintained")
-        if not no_downward_ok:
-            failures.append("downward bar motion detected during press")
-
-    return rom_passed, not failures, checks, failures
+STRATEGIES: dict[str, RepRuleStrategy] = {
+    "muscle-up": MuscleUpStrategy(RULE_SPECS["muscle-up"]),
+    "pull-up-chin-up": PullUpStrategy(RULE_SPECS["pull-up-chin-up"]),
+    "dip": DipStrategy(RULE_SPECS["dip"]),
+    "squat": SquatStrategy(RULE_SPECS["squat"]),
+    "bench-press": BenchPressStrategy(RULE_SPECS["bench-press"]),
+    "deadlift": DeadliftStrategy(RULE_SPECS["deadlift"]),
+}
 
 
 def evaluate_set_analysis(
@@ -276,11 +293,14 @@ def evaluate_set_analysis(
     reps: list[RepMeasurement],
     *,
     confidence: Decimal | None = None,
+    user_height_cm: Decimal | None = None,
+    require_velocity: bool = False,
 ) -> EvaluationResult:
     """Evaluate measured rep data against FinalRep/IPF rules for an exercise."""
     if exercise_slug not in RULE_SPECS:
         raise ValueError(f"Unsupported exercise for analysis: {exercise_slug}")
-    spec = RULE_SPECS[exercise_slug]
+    strategy = STRATEGIES[exercise_slug]
+    spec = strategy.spec
 
     if not reps:
         return _unavailable(
@@ -330,11 +350,43 @@ def evaluate_set_analysis(
     validated_count = 0
     rom_passed_count = 0
     per_rep_checks: list[dict[str, Any]] = []
+    evaluated_reps: list[RepMeasurement] = []
+    velocity_paths_complete = all(
+        spec.velocity_joint in rep.joint_pixel_paths for rep in reps
+    )
     all_failures: list[str] = []
 
-    for index, rep in enumerate(reps, start=1):
-        rom_passed, valid, checks, failures = _evaluate_rep_rules(
-            exercise_slug, rep, spec
+    for index, source_rep in enumerate(reps, start=1):
+        rep = source_rep
+        pixel_path = rep.joint_pixel_paths.get(spec.velocity_joint)
+        if require_velocity and pixel_path is None:
+            rep = replace(rep, rep_speed_mps=None)
+        if pixel_path is not None:
+            if user_height_cm is None:
+                raise ValueError(
+                    "user_height_cm is required when joint pixel paths are provided"
+                )
+            distance_px = (
+                (pixel_path.end_x_px - pixel_path.start_x_px) ** 2
+                + (pixel_path.end_y_px - pixel_path.start_y_px) ** 2
+            ).sqrt()
+            distance_m = (
+                distance_px
+                / pixel_path.body_height_px
+                * (user_height_cm / Decimal(100))
+            )
+            rep = replace(
+                rep,
+                rep_speed_mps=(distance_m / pixel_path.duration_seconds).quantize(
+                    Decimal("0.0001")
+                ),
+            )
+        rom_passed, valid, checks, failures = strategy.evaluate(rep)
+        evaluated_reps.append(rep)
+        checks["velocity_joint"] = spec.velocity_joint
+        checks["velocity_valid"] = velocity_paths_complete or not require_velocity
+        checks["rep_speed_mps"] = (
+            float(rep.rep_speed_mps) if rep.rep_speed_mps is not None else None
         )
         if rom_passed:
             rom_passed_count += 1
@@ -346,14 +398,20 @@ def evaluate_set_analysis(
 
     bottom_angles = [
         rep.bottom_primary_angle_deg
-        for rep in reps
+        for rep in evaluated_reps
         if rep.bottom_primary_angle_deg is not None
     ]
     secondary_angles = [
-        rep.secondary_angle_deg for rep in reps if rep.secondary_angle_deg is not None
+        rep.secondary_angle_deg
+        for rep in evaluated_reps
+        if rep.secondary_angle_deg is not None
     ]
-    hip_travels = [rep.hip_travel for rep in reps if rep.hip_travel is not None]
-    speeds = [rep.rep_speed_mps for rep in reps if rep.rep_speed_mps is not None]
+    hip_travels = [
+        rep.hip_travel for rep in evaluated_reps if rep.hip_travel is not None
+    ]
+    speeds = [
+        rep.rep_speed_mps for rep in evaluated_reps if rep.rep_speed_mps is not None
+    ]
 
     primary_angle = min(bottom_angles) if bottom_angles else None
     secondary_angle = (
@@ -394,6 +452,11 @@ def evaluate_set_analysis(
             "secondary_joint": spec.secondary_joint,
             "hip_travel_required": spec.hip_travel_required,
             "total_reps_evaluated": len(reps),
+            "velocity_joint": spec.velocity_joint,
+            "velocity_valid": velocity_paths_complete or not require_velocity,
+            "user_height_cm": (
+                float(user_height_cm) if user_height_cm is not None else None
+            ),
             "reps": per_rep_checks,
         },
         feedback=feedback,
